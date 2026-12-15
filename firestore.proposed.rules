@@ -1,0 +1,35 @@
+// Review with the Firebase emulator before deployment. Public documents only.
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  match /stats/global { allow get: if true; }
+  match /playlists/{id} {
+   allow get: if true;
+   allow list: if request.query.limit != null && request.query.limit <= 50;
+   function publicList(d) {
+    return d.keys().hasAll(['songs','createdAt','platform'])
+      && d.createdAt == request.time
+      && d.platform in ['spotify','yt_music','youtube']
+      && d.songs is list && d.songs.size() > 0 && d.songs.size() <= 50
+      && d.songs[0] is string && d.songs[0].size() <= 512;
+   }
+   function link(d) {
+    return d.keys().hasOnly(['songs','createdAt','platform','views'])
+      && d.views == 0;
+   }
+   function post(d) {
+    return d.keys().hasOnly(['songs','createdAt','platform','title','artUrls','plays'])
+      && d.title is string && d.title.size() <= 1100
+      && d.artUrls is list && d.artUrls.size() <= 4 && d.plays == 0;
+   }
+   allow create: if id.matches('^[a-zA-Z0-9_-]{1,100}$')
+     && publicList(request.resource.data) && (link(request.resource.data) || post(request.resource.data));
+   function bumped(k) {
+    return request.resource.data.diff(resource.data).affectedKeys().hasOnly([k])
+      && request.resource.data[k] is int
+      && request.resource.data[k] == resource.data.get(k,0)+1;
+   }
+   allow update: if bumped('views') || bumped('plays');
+  }
+ }
+}

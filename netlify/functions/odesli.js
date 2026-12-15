@@ -1,10 +1,13 @@
+import {guard} from '../lib/guard.mjs'
 
 export async function handler(event) {
+  if(event.httpMethod!=="OPTIONS"){const denied=guard(event);if(denied)return denied}
 
   try {
 
     const body = JSON.parse(event.body);
     const url = body.url;
+    if(typeof url!=='string'||url.length>2048||!/^https:\/\/(music|itunes)\.apple\.com\//.test(url))return {statusCode:400,body:'Bad URL'};
 
     const res = await fetch(
       `https://api.song.link/v1-alpha.1/links?url=${encodeURIComponent(url)}`

@@ -1,15 +1,19 @@
+import {guard} from '../lib/guard.mjs'
 export async function handler(event) {
+  if(event.httpMethod!=="OPTIONS"){const denied=guard(event);if(denied)return denied}
 
   try {
 
     const body = JSON.parse(event.body);
     const song = body.song;
+    if(typeof song!=='string'||!song.trim()||song.length>512)return {statusCode:400,body:'Invalid term'};
+    const limit=body.limit===100?100:1;
 
     const res = await fetch(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(song)}&entity=song&limit=1`
+      `https://itunes.apple.com/search?term=${encodeURIComponent(song)}&entity=song&limit=${limit}`,{signal:AbortSignal.timeout(8000)}
     );
 
-    const data = await res.json();
+    if(!res.ok)return {statusCode:503,body:"Search unavailable"};const data = await res.json();
 
     return {
       statusCode: 200,

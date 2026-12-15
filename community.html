@@ -510,7 +510,7 @@ async function renderArtCollage(arts) {
         cell.className = 'cm-art-cell';
         if (arts[i]) {
             const img = document.createElement('img');
-            img.src = arts[i];
+            if(/^https:\/\/[a-z0-9.-]+\.mzstatic\.com\//.test(arts[i]))img.src = arts[i];
             img.alt = '';
             img.loading = 'lazy';
             cell.appendChild(img);
@@ -550,7 +550,8 @@ async function renderCard(data, id) {
 
     const { label, cls } = platformInfo(data.platform);
     const songs   = data.songs || [];
-    const preview = songs.slice(0, 3);
+    const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    const preview = songs.slice(0, 3).map(esc);
     const extra   = songs.length - 3;
 
     // Art collage (async)
@@ -568,7 +569,7 @@ async function renderCard(data, id) {
     const body = document.createElement('div');
     body.className = 'cm-card-body';
     body.innerHTML = `
-        <div class="cm-card-title">${data.title || 'Untitled Playlist'}</div>
+        <div class="cm-card-title">${esc(data.title || 'Untitled Playlist')}</div>
         <div class="cm-card-songs">
             ${preview.map(s => `<div class="cm-card-song">${s}</div>`).join('')}
             ${extra > 0 ? `<div class="cm-card-more">+ ${extra} more songs</div>` : ''}

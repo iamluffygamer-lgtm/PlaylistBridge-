@@ -2,7 +2,8 @@ exports.handler = async (event) => {
     // 1. Extract the playlist ID from the URL (e.g., /p/cdd1433d)
     const path = event.path; // looks like "/p/cdd1433d" or "/p/cdd1433d/my-mix"
     const pathParts = path.split('/');
-    const playlistId = pathParts[2]; 
+    const playlistId = pathParts[2];
+    if(!/^[a-zA-Z0-9_-]{1,100}$/.test(playlistId||''))return {statusCode:400,body:'Invalid link'}; 
 
     // Default fallbacks if the database fetch fails
     let playlistTitle = "Shared Playlist";
@@ -44,6 +45,7 @@ exports.handler = async (event) => {
     const appUrl = "https://playlistbridge.netlify.app";
 
     // 4. Return the HTML with Meta Tags, then immediately redirect the user
+    playlistTitle=String(playlistTitle).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
     const html = `
     <!DOCTYPE html>
     <html lang="en">

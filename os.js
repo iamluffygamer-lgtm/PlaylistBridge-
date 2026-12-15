@@ -507,7 +507,7 @@
     function initKeyboardShortcuts() {
         document.addEventListener('keydown', (e) => {
             // Ignore when typing in inputs
-            if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+            if (['INPUT', 'TEXTAREA','BUTTON','SUMMARY','SELECT','A'].includes(e.target.tagName)) return;
             if (!state.playerVisible) return;
 
             switch (e.code) {

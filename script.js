@@ -54,7 +54,7 @@ function init() {
     // NOTE: shareBtn is owned by share-system.js — no listener here.
 
     document.addEventListener('keydown', (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !isProcessing) {
+        if (!document.body.classList.contains('in-library') && (e.ctrlKey || e.metaKey) && e.key === 'Enter' && !isProcessing) {
             handleGenerate(false);
         }
         if (e.key === 'Escape') el.suggestionBox?.classList.add('hidden');
@@ -126,13 +126,13 @@ function checkSessionHash() {
         const params = new URLSearchParams(hash.substring(1));
         const platform = params.get('p');
         const contentEncoded = params.get('s');
-        if (!platform || !contentEncoded) return;
+        if (!['spotify','youtube','yt_music'].includes(platform) || !contentEncoded) return;
 
         currentPlatform = platform;
         el.platformBtns.forEach(b => b.classList.toggle('selected', b.dataset.platform === platform));
 
-        const content = decodeURIComponent(contentEncoded);
-        if (isArtistInput(content)) {
+        const content = contentEncoded;
+        if (!content.includes('|') && isArtistInput(content)) {
             el.input.value = content;
             el.resultsSection.classList.remove('hidden');
             handleArtistMode(content);
@@ -145,19 +145,12 @@ function checkSessionHash() {
     }
 }
 
-function updateSessionHash(songList, artistName = null) {
-    let content = '';
-    if (artistName) {
-        content = artistName;
-    } else {
-        if (!songList) songList = parseSongList(el.input.value);
-        if (songList.length === 0) return;
-        content = songList.join('|');
-    }
-    history.replaceState(null, null, `#p=${currentPlatform}&s=${encodeURIComponent(content)}`);
+function updateSessionHash() {
+    if(location.hash)history.replaceState(null,'',location.pathname+location.search)
 }
 
 // ─── MAIN GENERATE ───
+let conversion=0;
 async function handleGenerate(isAutoLoad = false) {
     if (isProcessing) return;
 
@@ -181,6 +174,7 @@ async function handleGenerate(isAutoLoad = false) {
     }
 
     const songList = parseSongList(rawText);
+    if(songList.some(s=>s.length>512)){showStatus('Please keep each song under 513 characters.', 'error');return}
     if (songList.length === 0) { showStatus('Please paste a list of songs.', 'error'); return; }
     if (songList.length > 50)  { showStatus('Limit: 50 songs max for performance.', 'error'); return; }
 
@@ -189,6 +183,7 @@ async function handleGenerate(isAutoLoad = false) {
     el.playlistModeSection.classList.remove('hidden');
     updateSessionHash(songList);
 
+    document.getElementById('saveLocal').disabled=true;
     isProcessing = true;
     trackIndex = 0;
     videoIdsForPlaylist = [];
@@ -208,15 +203,22 @@ async function handleGenerate(isAutoLoad = false) {
 
     // Step 1: fetch metadata + render cards progressively
     let completed = 0;
-    await Promise.all(songList.map(async (song) => {
-        await fetchMetadataAndRender(song);
-        completed++;
-        if (el.statusText) el.statusText.textContent = `🎵 Matched: ${completed} / ${songList.length} songs`;
-    }));
-
-    incrementPlaylistCounter();
-    if (!isAutoLoad) savePlaylist(songList);
-if (!isAutoLoad) saveLastPlaylist(songList, currentPlatform);
+    // Keep paste order even when lookups resolve out of order.
+    const token=++conversion
+    for(let i=0;i<songList.length;i+=4){
+        const rows=await Promise.all(songList.slice(i,i+4).map(fetchMetadataAndRender))
+        if(token!==conversion)return
+        for(const row of rows){
+            row.index=++trackIndex;row.platform=currentPlatform;row.href=getSearchLink(row.query,currentPlatform)
+            window.UI?.appendTrackCard(row)
+            completed++
+        }
+        window.UI?.setCount(trackIndex)
+        if(el.statusText)el.statusText.textContent='Matched '+completed+' / '+songList.length
+    }
+    window.localCards?.();
+    document.getElementById('saveLocal').disabled=false;
+if (!isAutoLoad && !window.privateSession?.()) try {saveLastPlaylist(songList, currentPlatform)} catch {}
     showStatus('Links ready!');
     el.statusBar?.classList.add('hidden');
     el.bulkActions?.classList.remove('hidden');
@@ -231,7 +233,7 @@ if (currentPlatform === 'spotify') {
 isProcessing = false;
 window.UI?.setLoading(false);
 if (currentPlatform !== 'spotify') window.PlayerBridge?.init();
-setTimeout(showFeedbackPrompt, 6000);
+if (window.showFeedbackPrompt) setTimeout(window.showFeedbackPrompt, 6000);
 
 if (currentPlatform === 'yt_music' || currentPlatform === 'youtube') {
     generatePlaylistIds(songList);
@@ -241,8 +243,8 @@ if (currentPlatform === 'yt_music' || currentPlatform === 'youtube') {
 
 // ─── FETCH METADATA + RENDER ───
 async function fetchMetadataAndRender(rawQuery) {
-    let title  = rawQuery;
-    let artist = 'Search Result';
+    let info={}; let title  = rawQuery;
+    let artist = '';
     let image  = '';
     let query  = rawQuery;
 
@@ -254,11 +256,12 @@ async function fetchMetadataAndRender(rawQuery) {
         });
         if (!res.ok) throw new Error('Network error');
         const data = await res.json();
-        if (data.results?.length > 0) {
+        if (data.results?.length > 0 && typeof data.results[0]?.trackName==='string' && typeof data.results[0].artistName==='string') {
             const item = data.results[0];
-            title  = item.trackName  || rawQuery;
-            artist = item.artistName || 'Unknown Artist';
-            image  = item.artworkUrl100 || item.artworkUrl60 || '';
+            info={apple:Number.isSafeInteger(item.trackId)?String(item.trackId):'',genre:typeof item.primaryGenreName==='string'?item.primaryGenreName.slice(0,512):'',duration:item.trackTimeMillis>0&&item.trackTimeMillis<86400000?Math.round(item.trackTimeMillis/1000):0};
+            title  = item.trackName.slice(0,512) || rawQuery;
+            artist = item.artistName.slice(0,512);
+            image  = item.artworkUrl100 || item.artworkUrl60 || '';if(!/^https:\/\/[a-z0-9.-]+\.mzstatic\.com\//.test(image))image='';
             query  = `${artist} ${title}`.trim();
         }
     } catch (e) {
@@ -271,17 +274,14 @@ async function fetchMetadataAndRender(rawQuery) {
         }
     }
 
-    trackIndex++;
-    window.UI?.appendTrackCard({
-        index:    trackIndex,
+    return { info,
         title,
         artist,
         image,
         query,
         href:     getSearchLink(query, currentPlatform),
         platform: currentPlatform,
-    });
-    window.UI?.setCount(trackIndex);
+    };
 }
 
 // ─── LINK GENERATOR ───
@@ -326,8 +326,9 @@ async function generatePlaylistIds(songList) {
         el.playAllSubtext.textContent = '⏳ Finding official versions…';
     }
 
+    const token=conversion;
     for (const song of songList) {
-        const id = await getYouTubeIdViaOdesli(song);
+        const id = await getYouTubeIdViaOdesli(song);if(token!==conversion)return;
         if (id) {
             videoIdsForPlaylist.push(id);
             foundCount++;
@@ -389,6 +390,7 @@ function showStatus(msg, type) {
 function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 function clearApp() {
+    conversion++;isProcessing=false;
     el.input.value = '';
     el.suggestionBox?.classList.add('hidden');
     el.resultsList.innerHTML = '';
@@ -475,7 +477,7 @@ function initV13Features() {
                 feedback: el.feedbackText?.value.trim() || 'No written feedback provided.'
             })
         })
-        .then(r => r.json())
+        .then(r => {if(!r.ok)throw Error('Feedback unavailable');return r.json()})
         .then(() => {
             if (el.feedbackSection) {
                 el.feedbackSection.innerHTML = `
@@ -502,6 +504,7 @@ function initAutocomplete() {
         const val    = e.target.value;
         const cursor = e.target.selectionStart;
         const currentLine = val.substring(0, cursor).split('\n').pop().trim();
+        clearTimeout(debounceTimer);suggestionController?.abort();
         if (currentLine.length >= 5) {
             clearTimeout(debounceTimer);
             debounceTimer = setTimeout(() => fetchSuggestions(currentLine), 300);
@@ -518,12 +521,14 @@ function initAutocomplete() {
     });
 }
 
+let suggestionController;
 async function fetchSuggestions(query) {
+    const request=suggestionController=new AbortController();
     try {
-        const res  = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=5`);
+        const res  = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=5`,{signal:request.signal});
         if (!res.ok) throw new Error('iTunes API failed');
         const data = await res.json();
-        if (data.results?.length) renderSuggestions(data.results);
+        if(!request.signal.aborted && data.results?.length) renderSuggestions(data.results);
         else el.suggestionBox.classList.add('hidden');
     } catch {
         el.suggestionBox.classList.add('hidden');
@@ -537,10 +542,10 @@ function renderSuggestions(results) {
         item.className = 'suggestion-item';
         item.setAttribute('aria-label', `${track.trackName} by ${track.artistName}`);
         item.innerHTML = `
-            <img src="${track.artworkUrl60 || ''}" alt="Cover" class="suggestion-cover">
+            <img src="${UI.escapeHTML(track.artworkUrl60 || '')}" alt="Cover" class="suggestion-cover">
             <div class="suggestion-text">
-                <span class="suggestion-title">${track.trackName}</span>
-                <span class="suggestion-artist">${track.artistName}</span>
+                <span class="suggestion-title">${UI.escapeHTML(track.trackName)}</span>
+                <span class="suggestion-artist">${UI.escapeHTML(track.artistName)}</span>
             </div>`;
         item.addEventListener('click', () => fillSuggestion(`${track.trackName} – ${track.artistName}`));
         el.suggestionBox.appendChild(item);
@@ -589,22 +594,9 @@ async function loadPlaylistCounter() {
         const snap = await window.firebaseGetDoc(window.firebaseDoc(window.firebaseDb, 'stats', 'global'));
         if (snap.exists()) {
             const countEl = document.getElementById('playlistCount');
-            if (countEl) animateCounter(countEl, snap.data().playlistCount);
+            if (countEl && Number.isSafeInteger(snap.data().playlistCount)) animateCounter(countEl, snap.data().playlistCount);
         }
     } catch (e) { console.error('Failed to load counter:', e); }
-}
-
-async function incrementPlaylistCounter() {
-    try {
-        if (!window.firebaseDb) return;
-        const ref = window.firebaseDoc(window.firebaseDb, 'stats', 'global');
-        await window.firebaseUpdateDoc(ref, { playlistCount: window.firebaseIncrement(1) });
-        const countEl = document.getElementById('playlistCount');
-        if (countEl) {
-            const cur = countEl.textContent === '...' ? 0 : parseInt(countEl.textContent.replace(/,/g, ''), 10) || 0;
-            animateCounter(countEl, cur + 1);
-        }
-    } catch (e) { console.error('Failed to increment counter:', e); }
 }
 
 // ─── FIREBASE: COMMUNITY PLAYLISTS ───
@@ -674,17 +666,6 @@ async function openPlaylist(playlistId) {
     }
 }
 
-async function savePlaylist(songList) {
-    if (!window.firebaseDb || songList.length < 3 || songList.length > 50) return;
-    try {
-        window.firebaseAddDoc(window.firebaseCollection(window.firebaseDb, 'playlists'), {
-            songs: songList,
-            platform: currentPlatform,
-            createdAt: window.firebaseServerTimestamp(),
-            views: 0
-        }).catch(err => console.warn('Background save failed:', err));
-    } catch (e) { console.error('savePlaylist error:', e); }
-}
 document.getElementById('shareCardBtn')?.addEventListener('click', () => {
     const tracks = Array.from(document.querySelectorAll('.track-card')).map(card => ({
         title:  card.querySelector('.track-title')?.textContent  || '',
@@ -696,13 +677,13 @@ document.getElementById('shareCardBtn')?.addEventListener('click', () => {
 });
 document.getElementById('publishBtn')?.addEventListener('click', async () => {
     const btn = document.getElementById('publishBtn');
-    if (!window.firebaseDb) return;
+    if (!window.firebaseDb) return alert("Community unavailable");
 
     const songs   = Array.from(document.querySelectorAll('.track-card')).map(card =>
         card.querySelector('.track-title')?.textContent || ''
     ).filter(Boolean);
 
-    if (songs.length < 2) return;
+    if (songs.length < 2) return alert('Publish at least two songs.');
 
     const artists  = Array.from(document.querySelectorAll('.track-card'))
         .slice(0, 2)
@@ -716,6 +697,7 @@ const artUrls = Array.from(document.querySelectorAll('.track-card'))
     .slice(0, 4)
     .map(card => card.querySelector('.track-thumb')?.src || null)
     .filter(Boolean);
+    if (!confirm('Publish permanently to public Community with timestamp and play count?\n'+JSON.stringify({title,songs,platform:currentPlatform,artUrls},null,2)))return;
     btn.disabled    = true;
     btn.textContent = 'Publishing…';
 
@@ -785,7 +767,7 @@ function timeAgoShort(ts) {
 }
 
 function initListenAgain() {
-    const raw = localStorage.getItem(LA_KEY);
+    let raw; try { raw=localStorage.getItem(LA_KEY) } catch {return}
     if (!raw) return;
 
     let data;

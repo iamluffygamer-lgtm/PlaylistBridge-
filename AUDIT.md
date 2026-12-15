@@ -1,0 +1,6 @@
+# Baseline and regression checklist
+Static inventory before changes. index loads UI (card DOM), script (global platform, parser, asynchronous matches, session fragments, feedback, Listen Again), PlayerBridge (cards → YouTube state machine), canvas ShareCard, OS controls and share-system. Firebase module dispatches firebase-ready for counter, public reads and deep links. Community has a separate renderer. Netlify redirects /p to share OG HTML. Other static marketing and SEO routes do not load script.js. Manifest launches root. Worker preloads legacy shell.
+ 
+Check conversion (blank, numbered, >50, unmatched), platform switches, links, player skip/pause/queue, OS controls, share card, feedback, Listen Again dismissal, install, offline reload, SEO routes, community and both URL schemes. Verify zero playlist writes on conversion, explicit sharing only, local save/edit/reload/restore and browser isolation. These are checks to run, not pass claims.
+
+Risks found by inspection include automatic addDoc, shared song lookup cache, raw template fields in queue, suggestions, community and OG HTML, broad runtime cache eviction and Instagram fetch targets. Existing integrations include feedback relay, experimental Instagram/reel handlers, iTunes, song.link, Invidious and YouTube fallback. LocalStorage holds pb_last_playlist and install/expand hints.

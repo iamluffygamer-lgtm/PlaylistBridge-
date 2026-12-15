@@ -29,7 +29,7 @@ const Player = (() => {
     let isVideoMode   = false;
     let isPlaying     = false;
     let progressTimer = null;
-    const cache       = {};     // query → videoId in-memory cache
+    const cache       = Object.create(null);     // query → videoId in-memory cache
 
 
     /* ─────────────────────────────────────────────
@@ -120,8 +120,31 @@ const Player = (() => {
         window.onYouTubeIframeAPIReady();
     }
 
+    let activeTrack,session,lastPosition
+    function flushListen(skip){
+        if(session?.seconds>=1)window.recordListen?.({...session,skip})
+    }
+    function finishListen(skip){
+        flushListen(skip);session=null;lastPosition=null;activeTrack=null
+    }
+    window.stopLogging=()=>{session=null;lastPosition=null}
+    addEventListener('pagehide',()=>flushListen(false))
+    setInterval(()=>{
+        if(!activeTrack||!window.canLog?.()||ytPlayer?.getPlayerState?.()!==1||ytPlayer.getVideoData?.().video_id!==activeTrack.videoId){lastPosition=null;return}
+        const pos=ytPlayer.getCurrentTime(),delta=pos-lastPosition
+        const valid=lastPosition!==null&&delta>0&&delta<2.5
+        lastPosition=pos
+        if(!valid)return
+        session??={id:crypto.randomUUID(),track:activeTrack,playlist:activeTrack.playlist||'',time:Date.now(),seconds:0}
+        const old=session.seconds
+        session.seconds+=delta;session.position=pos;session.length=ytPlayer.getDuration()||0
+        if(old<1||Math.floor(old/10)!==Math.floor(session.seconds/10))flushListen(false)
+    },1000)
     function onStateChange(e) {
         const S = YT.PlayerState;
+        lastPosition=null;
+        if(e.data===S.ENDED)finishListen(false);
+        else if(e.data!==S.PLAYING)flushListen(false);
         if (e.data === S.PLAYING) {
             isPlaying = true;
             setPlayBtn(true);
@@ -145,6 +168,7 @@ const Player = (() => {
     }
 
     function onYTError(e) {
+        finishListen(false);
         console.warn('YT player error:', e.data, 'for track index', currentIndex);
         if (currentIndex >= 0) {
             playlist[currentIndex].status = 'error';
@@ -163,20 +187,6 @@ const Player = (() => {
         // 1. In-memory cache
         if (cache[query]) return cache[query];
 
-        // 2. Firebase cache (if available)
-        const key = query.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
-        if (window.firebaseDb) {
-            try {
-                const snap = await window.firebaseGetDoc(
-                    window.firebaseDoc(window.firebaseDb, 'songs', key)
-                );
-                if (snap.exists()) {
-                    cache[query] = snap.data().videoId;
-                    return cache[query];
-                }
-            } catch (_) { /* Firebase unavailable, fall through */ }
-        }
-
         // 3. Network search
         setTrackLoading(true);
         try {
@@ -186,19 +196,8 @@ const Player = (() => {
                 body: JSON.stringify({ query }),
             });
             const data = await res.json();
-            if (data.videoId) {
+            if (/^[\w-]{11}$/.test(data.videoId||'')) {
                 cache[query] = data.videoId;
-                // Persist to Firebase
-                if (window.firebaseDb) {
-                    window.firebaseSetDoc(
-                        window.firebaseDoc(window.firebaseDb, 'songs', key),
-                        {
-                            videoId: data.videoId,
-                            source: data.source || 'ytsearch',
-                            createdAt: window.firebaseServerTimestamp(),
-                        }
-                    ).catch(() => {});
-                }
                 return data.videoId;
             }
         } catch (err) {
@@ -216,6 +215,7 @@ const Player = (() => {
     async function playSong(index) {
         if (index < 0 || index >= playlist.length) return;
 
+        finishListen(true);
         currentIndex = index;
         const track = playlist[index];
 
@@ -227,6 +227,7 @@ const Player = (() => {
         let videoId = track.videoId;
         if (!videoId) {
             videoId = await getVideoId(track.query);
+            if(playlist[index]!==track||currentIndex!==index)return;
             if (!videoId) {
                 playlist[index].status = 'error';
                 renderQueue();
@@ -239,7 +240,9 @@ const Player = (() => {
 
         // Load into the hidden YT player (audio source)
         if (isReady && ytPlayer && ytPlayer.loadVideoById) {
-            ytPlayer.loadVideoById(videoId);
+            activeTrack=track;
+            ytPlayer.loadVideoById(videoId,track.start||0);
+            track.start=0;
         }
 
         // If expanded in video mode, refresh the iframe embed
@@ -257,7 +260,7 @@ const Player = (() => {
         if (track.videoId || track.status === 'error') return;
         try {
             const id = await getVideoId(track.query);
-            if (id) {
+            if (id && playlist[index]===track) {
                 playlist[index].videoId = id;
                 playlist[index].status  = 'loaded';
             }
@@ -523,7 +526,7 @@ if (ytPlayer && ytPlayer.playVideo) ytPlayer.playVideo();
 
             item.innerHTML =
                 `<span class="pb-queue-num">${i + 1}</span>
-                 <span class="pb-queue-title">${track.title || track.query || '—'}</span>
+                 <span class="pb-queue-title">${UI.escapeHTML(track.title || track.query || '—')}</span>
                  ${isError ? '<span class="pb-queue-skip">skipped</span>' : ''}`;
 
             if (!isError) {
@@ -590,6 +593,7 @@ if (ytPlayer && ytPlayer.playVideo) ytPlayer.playVideo();
        INIT — Wire DOM, start playback
     ───────────────────────────────────────────── */
     function init(tracks) {
+        finishListen(true);
         if (!tracks || !tracks.length) return;
 
         // Build playlist
@@ -692,6 +696,7 @@ if (ytPlayer && ytPlayer.playVideo) ytPlayer.playVideo();
        CLOSE
     ───────────────────────────────────────────── */
     function close() {
+        finishListen(false);
         stopPlayer();
         collapse();
         clearVideoEmbed();
@@ -713,6 +718,7 @@ if (ytPlayer && ytPlayer.playVideo) ytPlayer.playVideo();
         // Clear hidden iframe content
         const iframe = $('pb-yt-iframe');
         if (iframe) iframe.innerHTML = '';
+        else {const mount=document.createElement('div');mount.id='pb-yt-iframe';mount.style.cssText='position:fixed;left:-9999px;top:-9999px';document.body.append(mount)}
     }
 
 
@@ -742,7 +748,8 @@ function initPlayerFromCards() {
         }))
     );
     // Show expand hint once
-    if (!localStorage.getItem('pb-expand-shown')) {
+    let shown=true;try{shown=localStorage.getItem('pb-expand-shown')}catch{}
+    if (!shown) {
         const toast = document.createElement('div');
         toast.style.cssText = 'position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:rgba(108,99,255,0.9);color:white;padding:6px 16px;border-radius:20px;font-size:12px;z-index:901;pointer-events:none;transition:opacity 0.5s;';
         toast.textContent = '↑ Tap player to expand';
@@ -750,7 +757,7 @@ function initPlayerFromCards() {
         setTimeout(() => { 
             toast.style.opacity = '0';
             setTimeout(() => toast.remove(), 500);
-            localStorage.setItem('pb-expand-shown', '1');
+            try{localStorage.setItem('pb-expand-shown','1')}catch{}
         }, 3000);
         }
 }

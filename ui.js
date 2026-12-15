@@ -157,7 +157,7 @@
         // First real card clears skeletons
         if (list.querySelector('.skeleton-card')) list.innerHTML = '';
         const card = window.UI.createTrackCard(opts);
-        if (opts.query) card.dataset.query = opts.query;
+        card.info=opts.info; if (opts.query) card.dataset.query = opts.query;
         list.appendChild(card);
     };
 
@@ -273,7 +273,7 @@
        COMMUNITY MODAL
     ══════════════════════════════════════════ */
     window.UI.renderCommunityCard = function (data, id, onOpen) {
-        const p = PLATFORM[data.platform] || { label: data.platform, color: 'var(--accent)' };
+        const p = PLATFORM[data.platform] || { label: escapeHTML(data.platform), color: 'var(--accent)' };
         const preview = data.songs.slice(0, 3).map(s => escapeHTML(s)).join('<br>');
         const more    = data.songs.length > 3 ? `<br><em style="color:var(--text-muted)">+${data.songs.length - 3} more</em>` : '';
         const card = document.createElement('div');
@@ -282,7 +282,7 @@
             <div class="community-info">
                 <span class="community-platform" style="color:${p.color}">${p.label}</span>
                 <div class="community-tracks">${preview}${more}</div>
-                <div class="community-meta">${data.songs.length} tracks · ${data.views || 0} plays</div>
+                <div class="community-meta">${data.songs.length} tracks · ${Number(data.views) || 0} plays</div>
             </div>
             <button class="btn-primary open-btn" style="font-size:13px;padding:8px 14px;flex-shrink:0">Open →</button>`;
         card.querySelector('.open-btn').addEventListener('click', () => onOpen(id));

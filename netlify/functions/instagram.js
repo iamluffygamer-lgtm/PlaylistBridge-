@@ -3,6 +3,7 @@
 
 
 exports.handler = async (event, context) => {
+  if(event.httpMethod!=="OPTIONS"){const denied=(await import("../lib/guard.mjs")).guard(event,12);if(denied)return denied}
   // Handle CORS preflight
   if (event.httpMethod === 'OPTIONS') {
     return {
@@ -27,7 +28,7 @@ exports.handler = async (event, context) => {
   try {
     const { url } = JSON.parse(event.body);
     
-    if (!url || !url.includes('instagram.com')) {
+    if (typeof url !== 'string' || !/^https:\/\/(?:www\.)?instagram\.com\/(?:reels?|p|tv)\/[\w-]+\/?(?:\?[^#]*)?$/.test(url)) {
       return {
         statusCode: 400,
         headers: { 'Access-Control-Allow-Origin': '*' },
@@ -117,7 +118,7 @@ function extractInstagramId(url) {
 
 async function fetchInstagramPage(url) {
   try {
-    const response = await fetch(url, {
+    const response = await fetch(url, {redirect:"error",signal:AbortSignal.timeout(8000),
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',

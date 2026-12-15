@@ -1,6 +1,8 @@
+import {guard} from '../lib/guard.mjs'
 // netlify/functions/reelSong.js
 
 export async function handler(event) {
+  if(event.httpMethod!=="OPTIONS"){const denied=guard(event);if(denied)return denied}
   const headers = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type',
@@ -46,7 +48,7 @@ export async function handler(event) {
 
     const { reelUrl } = body;
 
-    if (!reelUrl || !reelUrl.includes('instagram.com/reel/')) {
+    if (typeof reelUrl !== 'string' || !/^https:\/\/(?:www\.)?instagram\.com\/(?:reels?|p|tv)\/[\w-]+\/?(?:\?[^#]*)?$/.test(reelUrl)) {
       return {
         statusCode: 400,
         headers,
@@ -60,7 +62,7 @@ export async function handler(event) {
     console.log('Fetching reel:', reelUrl);
 
     // Fetch the Instagram reel page with proper headers
-    const response = await fetch(reelUrl, {
+    const response = await fetch(reelUrl, {redirect:"error",signal:AbortSignal.timeout(8000),
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',

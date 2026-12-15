@@ -1,3 +1,4 @@
+import {guard} from '../lib/guard.mjs'
 // netlify/functions/ytsearch.js
 // Primary: Invidious API (free, no key)
 // Fallback: YouTube HTML scrape
@@ -9,9 +10,10 @@ const INVIDIOUS_INSTANCES = [
 ];
 
 export async function handler(event) {
+  if(event.httpMethod!=="OPTIONS"){const denied=guard(event);if(denied)return denied}
   try {
     const { query } = JSON.parse(event.body);
-    if (!query) return respond(400, { error: "No query" });
+    if (typeof query!=='string'||!query||query.length>1025) return respond(400, { error: "No query" });
 
     // 1. Try Invidious instances
     for (const instance of INVIDIOUS_INSTANCES) {

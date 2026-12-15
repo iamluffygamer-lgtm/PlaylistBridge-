@@ -7,14 +7,14 @@ function normalizePlaylist(rawText) {
 
 // Hash Generation
 async function generatePlaylistHash(platform, normalizedSongs) {
-    const inputString = `${platform}|${normalizedSongs.join('|')}`;
+    const inputString = `${platform}|${JSON.stringify(normalizedSongs)}`;
     const encoder = new TextEncoder();
     const data = encoder.encode(inputString);
     const hashBuffer = await crypto.subtle.digest("SHA-256", data);
     
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    return hashHex.slice(0, 8);
+    return hashHex.slice(0, 32);
 }
 
 // Save Logic (Uses your global window.firebase... variables)
@@ -105,9 +105,13 @@ window.addEventListener('firebase-ready', () => {
             const platform = selectedPlatformBtn ? selectedPlatformBtn.dataset.platform : 'yt_music';
             const rawText = document.getElementById('songInput').value;
 
+            const songs=normalizePlaylist(rawText)
+            if(!songs.length||songs.length>50||songs.some(s=>s.length>512)||!confirm('This link publishes the following songs and platform publicly, including in Community, with timestamp and view count. Continue?\n'+JSON.stringify({songs,platform},null,2))){
+                shareBtn.disabled=false;shareBtn.innerHTML=originalText;return
+            }
             try {
                 const shortLink = await savePlaylistIfNotExists(platform, rawText);
-                await navigator.clipboard.writeText(shortLink);
+                try{await navigator.clipboard.writeText(shortLink)}catch{prompt('Published. Copy this link:',shortLink);return}
                 alert(`Link copied to clipboard!\n${shortLink}`);
             } catch (error) {
                 alert("Failed to generate share link. Make sure your list isn't empty.");
