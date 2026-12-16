@@ -33,12 +33,12 @@ with sync_playwright() as pw:
   p.locator('.heart').first.click()
   p.wait_for_selector('.heart[aria-pressed=true]')
   click('Save to Library');p.get_by_placeholder('Playlist name').fill('Test mix');p.get_by_label('Cover',exact=True).select_option('Lagoon');click('Save');see('Test mix')
-  click('↓');see('Undo');click('Undo');see('Redo');click('Redo');see('Undo')
+  p.locator('.song .actions > summary').first.click();click('↓');see('Undo');click('Undo');see('Redo');click('Redo');see('Undo')
   assert p.locator('.song .title').first.inner_text()=='▶ Two'
   assert p.eval_on_selector('#library','e=>e.scrollWidth<=e.clientWidth')
   print('PASS convert, zero public writes, Spotify, like, save, cover, order, undo/redo, mobile editor')
-  p.reload();click('My Library');click('Test mix');click('Smart Extend');see('Add all 5');click('Add all 5');see('8 tracks · 24 min known')
-  click('Smart Shuffle');see('Play shuffled mix')
+  p.reload();click('My Library');click('Test mix');p.locator('summary',has_text='Recommendations').click();click('Smart Extend');see('Add all 5');click('Add all 5');see('8 tracks · 24 min known')
+  p.locator('summary',has_text='Recommendations').click();click('Smart Shuffle');see('Play shuffled mix')
   p.evaluate("()=>{window.testInit=Player.init;Player.init=queue=>window.shuffled=queue.length}")
   click('Play shuffled mix');assert p.evaluate("shuffled")>8
   p.evaluate("()=>{Player.init=window.testInit}")
@@ -48,15 +48,15 @@ with sync_playwright() as pw:
   path=d.value.path();data=json.loads(path.read_text());assert len(data['likes'])==1 and len(data['playlists'][0]['tracks'])==8
   print('PASS reload, Smart Extend preview and acceptance, backup')
   q=attach(c);q.click('#openLibrary')
-  click('My Library');click('Test mix');click('Delete');see('Trash');q.get_by_text('Your music. Your rules.',exact=True).wait_for();click('Trash');click('Restore');see('Test mix');q.close()
-  click('Liked Songs')
+  click('My Library');click('Test mix');p.locator('#library summary',has_text='More').click();click('Delete');p.locator('#library summary',has_text='Manage').click();see('Trash');q.get_by_text('Your music. Your rules.',exact=True).wait_for();click('Trash');click('Restore');see('Test mix');q.close()
+  click('Liked Songs');p.locator('#library summary',has_text='Organize').click()
   with p.expect_download() as single:click('Export')
   single_path=single.value.path()
   assert p.evaluate("""async text=>(await (await import('/portable.js')).parse(new Blob([text]))).lists[0].tracks.length""",single_path.read_text())==1
   print('PASS Liked Songs .pbplaylist round trip')
   p.locator('#library .heart').first.click();see('No songs yet. Search for music or like a track from Home.')
   print('PASS cross-tab, trash recovery, unlike')
-  p=attach(b.new_context(service_workers='block'));click('My Library');click('Import');p.locator('#library input[type=file]').set_input_files(path);click('Import selected');click('Test mix');see('8 tracks · 24 min known')
+  p=attach(b.new_context(service_workers='block'));click('My Library');p.get_by_text('Manage',exact=True).first.click();click('Import');p.locator('#library input[type=file]').set_input_files(path);click('Import selected');click('Test mix');see('8 tracks · 24 min known')
   print('PASS isolated browser restore')
   print(p.evaluate("""async()=>{
    const {all,write,get}=await import('/storage.js'),{parse,pack}=await import('/portable.js'),{key,track,profile,rank}=await import('/music.js')

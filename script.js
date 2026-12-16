@@ -60,8 +60,6 @@ function init() {
         if (e.key === 'Escape') el.suggestionBox?.classList.add('hidden');
     });
 
-    el.input.focus();
-
     el.platformBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
             el.platformBtns.forEach(b => b.classList.remove('selected'));
@@ -565,38 +563,6 @@ function fillSuggestion(songText) {
     el.input.focus();
     const pos = start + songText.length;
     el.input.setSelectionRange(pos, pos);
-}
-
-// ─── FIREBASE: PLAYLIST COUNTER ───
-window.addEventListener('firebase-ready', loadPlaylistCounter);
-
-function animateCounter(element, newValue) {
-    const duration = 500;
-    const startValue = element.textContent === '...' ? 0 : parseInt(element.textContent.replace(/,/g, ''), 10) || 0;
-    const change = newValue - startValue;
-    if (change === 0) { element.textContent = newValue.toLocaleString(); return; }
-    let startTime = null;
-    function step(timestamp) {
-        if (!startTime) startTime = timestamp;
-        const progress   = timestamp - startTime;
-        const percentage = Math.min(progress / duration, 1);
-        const easeOut    = percentage * (2 - percentage);
-        element.textContent = Math.floor(startValue + change * easeOut).toLocaleString();
-        if (progress < duration) requestAnimationFrame(step);
-        else element.textContent = newValue.toLocaleString();
-    }
-    requestAnimationFrame(step);
-}
-
-async function loadPlaylistCounter() {
-    try {
-        if (!window.firebaseDb) return;
-        const snap = await window.firebaseGetDoc(window.firebaseDoc(window.firebaseDb, 'stats', 'global'));
-        if (snap.exists()) {
-            const countEl = document.getElementById('playlistCount');
-            if (countEl && Number.isSafeInteger(snap.data().playlistCount)) animateCounter(countEl, snap.data().playlistCount);
-        }
-    } catch (e) { console.error('Failed to load counter:', e); }
 }
 
 // ─── FIREBASE: COMMUNITY PLAYLISTS ───

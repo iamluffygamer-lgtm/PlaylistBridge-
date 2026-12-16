@@ -45,7 +45,7 @@ with sync_playwright() as pw:
  assert not read('folders') and len(read('playlists'))==2
  click('+ Folder');p.get_by_placeholder('Folder name').fill('Empty');click('Save folder');see('Folders')
  assert read('folders')[0]['playlistIds']==[]
- click('My Library');click('Import');p.locator('#library input[type=file]').set_input_files(path)
+ click('My Library');p.locator('summary',has_text='Manage').click();click('Import');p.locator('#library input[type=file]').set_input_files(path)
  p.get_by_label('Same name').select_option('Overwrite');click('Import selected');p.get_by_label('Select First',exact=True).wait_for()
  assert next(x for x in read('folders') if x['name']=='Renamed')['playlistIds']==f['playlistIds'][::-1]
  p.get_by_label('Select First',exact=True).check();click('Move to folder')

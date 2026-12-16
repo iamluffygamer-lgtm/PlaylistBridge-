@@ -62,7 +62,7 @@ const Player = (() => {
     const queueEl       = () => $('pb-queue');
     const btnAudio      = () => $('pb-btn-audio');
     const btnVideo      = () => $('pb-btn-video');
-    const bgEl          = () => $('pb-exp-bg');
+
 
 
     /* ─────────────────────────────────────────────
@@ -344,6 +344,10 @@ const Player = (() => {
 
         const pct = (cur / dur) * 100;
         const str = `${fmt(cur)} / ${fmt(dur)}`;
+        for (const control of [progressEl(),progressExp()]) {
+            control?.setAttribute('aria-valuenow', Math.round(pct));
+            control?.setAttribute('aria-valuetext', str);
+        }
 
         if (progressBar())    progressBar().style.width    = pct + '%';
         if (progressExpBar()) progressExpBar().style.width = pct + '%';
@@ -410,6 +414,20 @@ const Player = (() => {
         const artist = track.artist || '';
         const image  = track.image  || '';
 
+        // Clear the previous track's position while the provider resolves.
+        for (const bar of [progressBar(), progressExpBar()]) {
+            if (bar) bar.style.width = '0%';
+        }
+        for (const slider of [progressEl(), progressExp()]) {
+            slider?.setAttribute('aria-valuenow', '0');
+            slider?.setAttribute('aria-valuetext', 'Waiting for playback');
+        }
+        for (const clock of [timeEl(), timeExpEl()]) {
+            if (clock) clock.textContent = '0:00 / 0:00';
+        }
+        const thumb = document.querySelector('.pb-progress-exp-thumb');
+        if (thumb) thumb.style.left = '0%';
+
         // Mini bar
         const t = $('pb-now-title');  if (t) t.textContent = title;
         const a = $('pb-now-artist'); if (a) a.textContent = artist;
@@ -438,20 +456,7 @@ const Player = (() => {
             }
         }
 
-        // Blurred background
-        const bg = bgEl();
-        if (bg) {
-            if (image) {
-                bg.style.backgroundImage = `url(${JSON.stringify(image)})`;
-                bg.style.opacity = '1';
-            } else {
-                bg.style.opacity = '0';
-            }
-        }
-
-        // Glow color: let the art carry it
-        // (For dynamic per-art color you'd use a canvas sampler,
-        //  but the static accent is clean and fast)
+        document.dispatchEvent(new CustomEvent("pb-track", {detail: track}));
     }
 
 
@@ -496,7 +501,15 @@ const Player = (() => {
                  ${isError ? '<span class="pb-queue-skip">skipped</span>' : ''}`;
 
             if (!isError) {
-                item.addEventListener('click', () => playSong(i));
+                item.tabIndex = 0;
+                item.onkeydown = e => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        item.click();
+                        el.children[i]?.focus();
+                    }
+                };
+                item.addEventListener('click' , () => playSong(i));
             }
 
             el.appendChild(item);
@@ -506,7 +519,7 @@ const Player = (() => {
         requestAnimationFrame(() => {
             const active = el.querySelector('.pb-queue-active');
             if (active) {
-                active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                el.scrollTop = active.offsetTop - el.offsetTop;
             }
         });
     }
@@ -519,7 +532,11 @@ const Player = (() => {
         isExpanded = true;
         const exp = expanded();
         if (!exp) return;
+        for (const sibling of document.querySelectorAll('main,footer,#navbar,#library,#pb-player-bar')) sibling.inert = true;
+        exp.inert = false;
+        exp.scrollTop = 0;
         exp.classList.add('pb-expanded-open');
+        $('pb-btn-collapse').focus({preventScroll:true});
         exp.setAttribute('aria-hidden', 'false');
         document.body.style.overflow = 'hidden';
 
@@ -534,7 +551,10 @@ const Player = (() => {
         isExpanded = false;
         const exp = expanded();
         if (!exp) return;
+        for (const sibling of document.querySelectorAll('main,footer,#navbar,#library,#pb-player-bar')) sibling.inert = false;
+        exp.inert = true;
         exp.classList.remove('pb-expanded-open');
+        document.querySelector('.pb-expand-hint')?.focus({preventScroll:true});
         exp.setAttribute('aria-hidden', 'true');
         document.body.style.overflow = '';
         document.body.classList.remove("large-video");
@@ -630,7 +650,16 @@ const Player = (() => {
         setBtn(btnShuffleExp, toggleShuffle);
 
         const pExp = progressExp();
-        if (pExp) pExp.onclick = e => seekTo(e, pExp);
+        if (pExp) {
+            pExp.onclick = e => seekTo(e, pExp);
+            pExp.onkeydown = e => {
+                if (!ytPlayer?.getDuration || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+                e.preventDefault();
+                const duration = ytPlayer.getDuration();
+                const next = ytPlayer.getCurrentTime() + (e.key==='ArrowLeft' ? -5 : 5);
+                if (duration) ytPlayer.seekTo(e.key==='Home'?0:e.key==='End'?duration:Math.max(0,Math.min(duration,next)),true);
+            };
+        }
 
         if (btnAudio()) {
             btnAudio().onclick = () => {

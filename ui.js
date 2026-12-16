@@ -41,15 +41,7 @@
     window.UI.applyPlatformTheme = function (platform) {
         document.querySelectorAll('.platform-btn').forEach(btn => {
             const isSelected = btn.classList.contains('selected');
-            if (isSelected) {
-                const p = PLATFORM[btn.dataset.platform] || PLATFORM.yt_music;
-                btn.style.background  = p.bg;
-                btn.style.borderColor = p.border;
-                btn.style.color       = p.color;
-                btn.style.boxShadow   = `0 0 14px ${p.border}`;
-            } else {
-                btn.style.cssText = '';
-            }
+            btn.setAttribute("aria-pressed", String(isSelected));
         });
     };
 
