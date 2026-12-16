@@ -333,12 +333,15 @@ export function sharing({
       const update = () => {
         submit.disabled =
           !config.publish ||
+          count > config.limit ||
           visibility.value === "private" ||
           parts.length > 50 ||
           parts.some((p) => p.songs.length > 500);
       };
       visibility.onchange = update;
       update();
+      if (count > config.limit)
+        status.textContent = "Choose up to " + config.limit + " tracks.";
       if (parts.length > 50 || parts.some((p) => p.songs.length > 500))
         status.textContent =
           "Choose up to 50 playlists of up to 500 tracks each.";

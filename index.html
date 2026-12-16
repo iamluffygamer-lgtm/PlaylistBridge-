@@ -435,7 +435,7 @@
             <details class="faq-item"><summary>How does InstantPlay work?</summary><p>InstantPlay finds your song on YouTube and plays it directly on this page using YouTube's official embed. No audio is hosted by PlaylistBridge.</p></details>
             <details class="faq-item"><summary>Is InstantPlay free to use?</summary><p>Yes, completely free. No account needed.</p></details>
             <details class="faq-item"><summary>Why did a song get skipped?</summary><p>Some songs may be unavailable on YouTube in your region or have been removed. InstantPlay automatically skips these and moves to the next track.</p></details>
-            <details class="faq-item"><summary>Does InstantPlay work on mobile?</summary><p>Yes. Background play is limited on mobile browsers — install PlaylistBridge to your home screen for uninterrupted listening.</p></details>
+            <details class="faq-item"><summary>Does InstantPlay work on mobile?</summary><p>Keep the page visible during playback. YouTube playback pauses when you leave the tab.</p></details>
             <details class="faq-item"><summary>Can I watch music videos while listening?</summary><p>Yes. InstantPlay includes a Video mode that plays the official YouTube music video directly inside the player.</p></details>
         </div>
     </div>
@@ -485,7 +485,7 @@
     </div>
 </div>
 
-<!-- Hidden YT iframe -->
+<!-- Visible YouTube embed mount -->
 <div id="pb-yt-iframe"></div>
 
 <!-- MINI PLAYER BAR -->
@@ -605,7 +605,7 @@
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
     import { getFirestore, doc, getDoc, setDoc, updateDoc, increment, collection, addDoc, serverTimestamp, query, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
-    if(location.hostname==="playlistbridge.netlify.app"){
+    if(["playlistbridge.netlify.app","playlistbridge.in","www.playlistbridge.in"].includes(location.hostname)){
 const firebaseConfig = {
        apiKey: "AIzaSyDJA3jzuYXfclyqNXmaSTYjNVLk8ge7NEY",
        authDomain: "playlistbridge-142f6.firebaseapp.com",

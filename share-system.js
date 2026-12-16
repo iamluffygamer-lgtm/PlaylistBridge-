@@ -53,19 +53,25 @@ async function loadPlaylistFromURL() {
         hash = path.split('/')[2];
     }
 
-    if (!hash) return;
+    if (!hash || !/^[a-zA-Z0-9_-]{1,100}$/.test(hash)) return;
 
     // 2. Clean up the URL bar instantly so the user just sees "playlistbridge.netlify.app"
     window.history.replaceState({}, document.title, "/");
 
     try {
-        const docRef = window.firebaseDoc(window.firebaseDb, "playlists", hash);
-        const docSnap = await window.firebaseGetDoc(docRef);
-
-        if (docSnap.exists()) {
-            const data = docSnap.data();
-            window.firebaseUpdateDoc(docRef, { views: window.firebaseIncrement(1) });
-
+        let data
+        if(window.firebaseDb){
+            const docRef = window.firebaseDoc(window.firebaseDb, "playlists", hash);
+            const docSnap = await window.firebaseGetDoc(docRef);
+            if(docSnap.exists()){
+                data=docSnap.data()
+                Promise.resolve(window.firebaseUpdateDoc(docRef, { views: window.firebaseIncrement(1) })).catch(()=>{})
+            }
+        } else {
+            const response=await fetch("/api/share/legacy/"+hash,{cache:"no-store",signal:AbortSignal.timeout(8000)})
+            if(response.ok)data=(await response.json()).data
+        }
+        if (Array.isArray(data?.songs)) {
             // Fill your specific text area
             document.getElementById('songInput').value = data.songs.join('\n');
             
@@ -122,3 +128,7 @@ window.addEventListener('firebase-ready', () => {
         });
     }
 });
+
+if(!["playlistbridge.netlify.app","playlistbridge.in","www.playlistbridge.in"].includes(location.hostname)&&new URLSearchParams(location.search).has("id")){
+    window.addEventListener("load",loadPlaylistFromURL,{once:true})
+}

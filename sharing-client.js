@@ -31,7 +31,13 @@ export async function api(
     headers["Idempotency-Key"] = key;
     if (token) headers.Authorization = "Bearer " + token;
     if (revision) headers["If-Match"] = String(revision);
-    if (next) headers["X-Next-Capability"] = next;
+    if (next)
+      headers["X-Next-Digest"] = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest("SHA-256", new TextEncoder().encode(next)),
+        ),
+        (n) => n.toString(16).padStart(2, "0"),
+      ).join("");
   }
   const failure = "Cloud sharing unavailable. Check your connection and retry.";
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -44,7 +50,10 @@ export async function api(
         body: method === "GET" ? undefined : JSON.stringify(body),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         redirect: "error",
-        cache: "no-store",
+        cache:
+          method === "GET" && route.includes("/playlist/")
+            ? "no-cache"
+            : "no-store",
         credentials: "omit",
         referrerPolicy: "no-referrer",
       });

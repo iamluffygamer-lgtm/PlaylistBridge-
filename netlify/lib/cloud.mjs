@@ -141,7 +141,7 @@ async function execute(event) {
   requireThat(ip, 503, "UNAVAILABLE");
   const db = database(cfg);
   if (path === "share/status" && method === "GET")
-    return reply(200, { publish: cfg.publish });
+    return reply(200, { publish: cfg.publish, limit: cfg.limit });
   const creating = ["playlist", "folder", "collection"].includes(target);
   const read = method === "GET";
   const eventType = action === "engagement" || action === "report";
@@ -163,10 +163,33 @@ async function execute(event) {
     requireThat(read && !action, 405, "METHOD");
     return reply(200, await discover(db, target, q));
   }
+  if (target === "legacy") {
+    requireThat(
+      read && !index && /^[a-zA-Z0-9_-]{1,100}$/.test(action || ""),
+      404,
+      "MISSING",
+    );
+    const old = (await db.doc("playlists/" + action).get()).data();
+    requireThat(
+      Array.isArray(old?.songs) &&
+        old.songs.length <= 500 &&
+        old.songs.every((x) => typeof x === "string" && x.length <= 512),
+      404,
+      "MISSING",
+    );
+    return reply(200, {
+      songs: old.songs,
+      platform: ["youtube", "spotify", "yt_music"].includes(old.platform)
+        ? old.platform
+        : "spotify",
+    });
+  }
   requireThat(creating || isId(target), 404, "MISSING");
   const ref = db.collection("sharedCollections").doc(target);
   if (read) {
     requireThat(!creating, 405, "METHOD");
+    let publicPart = false;
+    const etag = '"' + target + "-" + index + "-" + Number(q.revision) + '"';
     const result = await db.runTransaction(
       async (t) => {
         const meta = (await t.get(ref)).data();
@@ -190,12 +213,25 @@ async function execute(event) {
           404,
           "MISSING",
         );
+        publicPart = !!q.revision && meta.visibility === "public";
+        if (publicPart && h["if-none-match"] === etag) return null;
         const doc = (await t.get(ref.collection("parts").doc(index))).data();
         requireThat(doc?.revision === meta.revision, 409, "STALE");
         return doc;
       },
       { readOnly: true },
     );
+    if (publicPart) {
+      const response = result
+        ? reply(200, result)
+        : { statusCode: 304, body: "" };
+      response.headers = {
+        ...headers,
+        "Cache-Control": "public, no-cache, must-revalidate",
+        ETag: etag,
+      };
+      return response;
+    }
     return reply(200, result);
   }
   const methods = creating
@@ -238,11 +274,15 @@ async function execute(event) {
   const key = h["idempotency-key"];
   if (action !== "verify")
     requireThat(/^[a-f0-9-]{36}$/.test(key || ""), 400, "REQUEST_KEY");
-  const newToken = h["x-next-capability"];
+  const nextDigest = h["x-next-digest"];
   if (action === "rotate-token")
-    requireThat(/^[\w-]{43}$/.test(newToken || "") && token !== newToken);
+    requireThat(
+      /^[a-f0-9]{64}$/.test(nextDigest || "") && hash(token) !== nextDigest,
+    );
   const publicationData =
     creating || method === "PATCH" ? snapshot(body, cfg) : null;
+  if (publicationData)
+    requireThat(!JSON.stringify(publicationData).includes(token));
   if (creating) requireThat(publicationData.info.kind === target);
   if (!publicationData && !eventType) requireThat(!Object.keys(body).length);
   const id = creating ? "s_" + issue().id : target;
@@ -251,7 +291,7 @@ async function execute(event) {
   const receipt = db.doc(
     "shareOperations/" + hash([path, method, token || ip, key].join("|")),
   );
-  const fingerprint = hash(JSON.stringify([body, h["if-match"], newToken]));
+  const fingerprint = hash(JSON.stringify([body, h["if-match"], nextDigest]));
   const result = await db.runTransaction(
     async (t) => {
       const now = Date.now();
@@ -311,7 +351,7 @@ async function execute(event) {
       };
       if (action === "rotate-token") {
         t.update(owner, {
-          digest: hash(newToken),
+          digest: nextDigest,
           version: auth.version + 1,
           updatedAt: now,
         });

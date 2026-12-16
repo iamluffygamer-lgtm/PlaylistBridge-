@@ -79,4 +79,20 @@ with sync_playwright() as pw:
  throw Error('malformed accepted')
  }"""))
  assert not errors,errors
+ q=b.new_page(service_workers="block")
+ q.route("**/*",route)
+ q.goto(url+"/robots.txt")
+ q.evaluate("""()=>new Promise((ok,no)=>{
+ const r=indexedDB.open("PlaylistBridgeDB",3)
+ r.onupgradeneeded=()=>{
+ const f=r.result.createObjectStore("folders",{keyPath:"id"})
+ f.put({id:crypto.randomUUID(),name:"Version three",playlistIds:[],cover:"Auto",description:"",rev:crypto.randomUUID(),created:1,time:1})
+ }
+ r.onsuccess=()=>{r.result.close();ok()}
+ r.onerror=()=>no(r.error)
+ })""")
+ q.goto(url);q.click("#openLibrary");q.get_by_role("button",name="Folders",exact=True).click()
+ q.get_by_role("button",name="Version three").wait_for()
+ assert q.evaluate("async()=> (await (await import('/storage.js')).all('shareKeys')).length===0")
+ print("PASS v3 to v4 preserves existing folder and adds empty key store")
  b.close()

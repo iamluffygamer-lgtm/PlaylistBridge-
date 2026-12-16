@@ -195,7 +195,7 @@
             <li>We do not require you to create an account or provide your name or email address to use PlaylistBridge.</li>
             <li>We do not host, store, or stream any music or audio content on our servers.</li>
             <li>We do not sell, rent, or trade your personal data to any third party.</li>
-            <li>We use Firebase (Google) to store anonymous community playlists and usage counters only.</li>
+            <li>Firebase stores Community playlists, aggregate counters and snapshots you explicitly share.</li>
             <li>We use the YouTube IFrame API to enable InstantPlay — YouTube's own privacy policy governs that interaction.</li>
             <li>We do not currently display third-party advertisements. If we introduce advertising in the future, this policy will be updated and users will be notified.</li>
         </ul>
@@ -256,9 +256,11 @@
             <p><strong>Important:</strong> PlaylistBridge does not host, store, serve, or stream any music or audio files. All audio and video playback is provided directly by YouTube. PlaylistBridge merely links to and embeds publicly available YouTube content.</p>
         </div>
         <h3>Firebase (Google Cloud Firestore)</h3>
-        <p>We use Google Firebase Firestore to store anonymous community playlists, usage counters, and explicitly shared public links. Firebase may collect technical data such as IP addresses and device information as part of its standard operation. Community playlist data is stored without any personally identifying information. Firebase's privacy practices are governed by Google's privacy policy.</p>
+        <p>When sharing is enabled, a confirmed snapshot includes playlist names, track labels, a cover style and the public details you choose. Anyone with an unlisted link can read it. Public links can appear in Community. My Shares lets you update or revoke a snapshot. Deleting a local playlist leaves its snapshot online. Keep private key backups secure. Losing your key can prevent later removal.</p>
+        <p>Sharing also records raw opens, imports and share actions, short-lived request receipts, abuse reports and operational events. Rate limiting uses a keyed digest of the network address. Your local library, listening history and taste profile stay outside this flow. Intelligence uploads are disabled.</p>
+        <p>We use Google Firebase Firestore to store Community playlists, counters and explicitly shared links. Firebase may collect technical data such as IP addresses and device information as part of its standard operation. Avoid putting personal information in shared fields. Firebase's privacy practices are governed by Google's privacy policy.</p>
         <h3>iTunes Search API (Apple)</h3>
-        <p>We use Apple's iTunes Search API to look up song metadata (title, artist, artwork) for the tracks you paste. When you submit a song list, the track names are sent to Apple's servers for matching purposes. Apple's privacy policy governs this interaction. We do not store your queries beyond what is needed to complete the lookup.</p>
+        <p>We use Apple's iTunes Search API to look up song metadata (title, artist, artwork) for the tracks you paste. When you submit a song list, the track names are sent to Apple's servers for matching purposes. Apple's privacy policy governs this interaction. Discovery can cache search results on this device for up to seven days. Private listening disables new discovery cache writes.</p>
         <h3>Netlify (Hosting)</h3>
         <p>PlaylistBridge is hosted on Netlify. Netlify collects standard web server access logs including IP addresses, browser types, and page requests for security and operational purposes. Netlify's privacy policy is available at: <strong>netlify.com/privacy</strong></p>
         <h3>Google Fonts</h3>

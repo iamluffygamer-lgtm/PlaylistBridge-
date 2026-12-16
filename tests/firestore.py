@@ -11,8 +11,8 @@ with socket.socket() as sock:
 project='demo-playlistbridge'
 base=f'http://127.0.0.1:{port}/v1/projects/{project}/databases/(default)/documents/'
 http=build_opener(ProxyHandler({}))
-def request(path, code, fields=None, seed=False):
-    req=Request(base+path,method='GET' if fields is None else 'PATCH')
+def request(path, code, fields=None, seed=False, method=None):
+    req=Request(base+path,method=method or ('GET' if fields is None else 'PATCH'))
     if seed:
         req.add_header('Authorization','Bearer owner')
     if fields is not None:
@@ -46,6 +46,11 @@ try:
     print('PASS Firestore emulator legacy reads, malformed create, visibility, revocation and private collections')
     request("shareManagers/test",200,{"digest":"synthetic"},True)
     request("shareManagers/test",403)
+    request("shareManagers/test",403,method="DELETE")
+    request("sharedCollections/publicactive",403,method="DELETE")
+    request("sharedCollections/publicactive",403,{"opens":"1"})
+    request("sharedCollections",403)
+    print("PASS manager read, direct deletion, counter mutation and unrestricted listing denied")
     if os.environ.get('PB_TEST_API'):
         import secrets
         env=dict(os.environ,PB_ENV='local',PB_ORIGIN='http://127.0.0.1:8888',PB_PROJECT=project,PB_ADMIN_JSON='',PB_CLOUD='true',PB_PUBLISH='true',PB_RATE_SECRET=secrets.token_hex(32),FIRESTORE_EMULATOR_HOST=f'127.0.0.1:{port}')

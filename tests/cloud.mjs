@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID, randomBytes } from "node:crypto";
+import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { handler } from "../netlify/functions/cloud.mjs";
 import { configuration, database } from "../netlify/lib/environment.mjs";
 import share from "../netlify/functions/share.js";
@@ -52,6 +52,12 @@ const input = {
   kind: "folder",
   playlists: Array(11).fill(p),
 };
+await db
+  .doc("playlists/oldLink")
+  .set({ songs: ["Synthetic"], platform: "spotify" });
+assert.deepEqual((await call("GET", "share/legacy/oldLink")).songs, [
+  "Synthetic",
+]);
 const headers = { "idempotency-key": randomUUID() };
 const { id } = await call("POST", "share/folder", input, 201, headers);
 assert.equal((await call("POST", "share/folder", input, 201, headers)).id, id);
@@ -107,10 +113,20 @@ assert(
 assert.equal((await html()).headers["X-Robots-Tag"], "index, follow");
 await call("PATCH", path, input, 409);
 await call("GET", path + "/playlist/1", {}, 404);
+const conditional = async (etag) =>
+  handler({
+    path: "/api/" + path + "/playlist/0",
+    httpMethod: "GET",
+    headers: { "if-none-match": etag },
+    queryStringParameters: { revision: "2" },
+  });
+const etag = (await conditional("")).headers.ETag;
+assert(etag);
+assert.equal((await conditional(etag)).statusCode, 304);
 const next = fresh();
 await call("POST", path + "/rotate-token", {}, 200, {
   "if-match": "2",
-  "x-next-capability": next,
+  "x-next-digest": createHash("sha256").update(next).digest("hex"),
 });
 await call("POST", path + "/verify", {}, 403);
 token = next;
@@ -122,6 +138,7 @@ assert.equal((await call("GET", path)).opens, 1);
 await call("POST", path + "/report", { reason: "spam" });
 await call("POST", path + "/revoke", {}, 200, { "if-match": "2" });
 await call("GET", path, {}, 410);
+assert.equal((await conditional(etag)).statusCode, 410);
 assert(!(await html()).body.includes("&lt;img"));
 assert.equal(
   (await db.collection("sharedCollections/" + id + "/parts").get()).size,
@@ -131,6 +148,30 @@ await call("DELETE", path, {}, 200, { "if-match": "3" });
 await call("GET", path, {}, 410);
 for (const kind of ["collection", "playlist"])
   await call("POST", "share/" + kind, { ...input, kind, playlists: [p] }, 201);
+const large = {
+  ...input,
+  playlists: Array.from({ length: 50 }, (_, i) => ({
+    name: "List " + i,
+    songs: Array.from({ length: 50 }, (_, j) => "Synthetic " + i + "-" + j),
+  })),
+};
+const start = performance.now();
+const created = await call("POST", "share/folder", large, 201);
+const published = performance.now();
+const overview = await call("GET", "share/" + created.id);
+assert.equal(overview.trackCount, 2500);
+assert(!overview.items && !overview.playlists);
+const read = performance.now();
+const small = await call("GET", "share/" + created.id + "/playlist/49");
+assert.equal(small.songs.length, 50);
+console.log(
+  "Emulator 2500 tracks in 50 parts, ms [publish, metadata, one part]",
+  [published - start, read - published, performance.now() - read].map(
+    (x) => +x.toFixed(1),
+  ),
+);
+await call("GET", "share/s_" + "a".repeat(32), {}, 404);
+await call("GET", "share/playlist", {}, 405);
 const before = (await db.collection("sharedCollections").get()).size;
 process.env.PB_BUDGET_BYTES = "1";
 await call("POST", "share/folder", input, 507);

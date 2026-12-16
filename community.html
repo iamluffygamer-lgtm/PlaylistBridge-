@@ -482,7 +482,7 @@ import { getFirestore, collection, query, orderBy, limit, startAfter,
          getDocs, doc, updateDoc, increment, where }
     from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
-if(location.hostname==="playlistbridge.netlify.app"){
+if(["playlistbridge.netlify.app","playlistbridge.in","www.playlistbridge.in"].includes(location.hostname)){
 const firebaseConfig = {
     apiKey:            "AIzaSyDJA3jzuYXfclyqNXmaSTYjNVLk8ge7NEY",
     authDomain:        "playlistbridge-142f6.firebaseapp.com",
