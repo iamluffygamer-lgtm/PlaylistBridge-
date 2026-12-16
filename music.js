@@ -1,6 +1,7 @@
-import { uid, get, write } from "./storage.js";
-export const norm = (s) =>
-  s.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
+import { uid } from "./storage.js";
+import { norm, identity } from "./identity.js";
+export { norm };
+export { search } from "./providers.js";
 export const key = (t) => JSON.stringify([norm(t.title), norm(t.artist)]);
 export const unique = (a) => {
   const seen = new Set();
@@ -43,6 +44,7 @@ export function track(t) {
   )
     throw Error("Invalid track metadata");
   return {
+    ...identity(t),
     id: uid(),
     title,
     artist,
@@ -54,72 +56,6 @@ export function track(t) {
     videoId,
     time,
   };
-}
-const running = new Map();
-let tail = Promise.resolve(),
-  next = 0;
-export async function search(term, signal, refresh = false, cache = true) {
-  const id = norm(term).slice(0, 180);
-  if (!id) return [];
-  const old = cache && (await get("recommendations", id));
-  if (!refresh && old?.time > Date.now() - 86400000) return old.tracks;
-  if (running.has(id) && !running.get(id).signal.aborted)
-    return running.get(id).job;
-  const job = tail.then(async () => {
-    if (signal.aborted) throw Error("Cancelled");
-    await new Promise((r) => setTimeout(r, Math.max(0, next - Date.now())));
-    if (signal.aborted) throw Error("Cancelled");
-    next = Date.now() + 3100;
-    const ctrl = new AbortController(),
-      stop = () => ctrl.abort(),
-      timer = setTimeout(stop, 9000);
-    signal.addEventListener("abort", stop);
-    try {
-      const r = await fetch("/.netlify/functions/itunes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ song: id, limit: 100 }),
-        signal: ctrl.signal,
-      });
-      if (!r.ok) throw Error("Search unavailable");
-      const { results } = await r.json(),
-        tracks = [];
-      for (const x of results.slice(0, 100)) {
-        try {
-          if (x.trackId && x.artistName && x.trackName)
-            tracks.push(
-              track({
-                title: x.trackName,
-                artist: x.artistName,
-                genre: x.primaryGenreName,
-                image: art(x.artworkUrl100),
-                duration: Math.round((x.trackTimeMillis || 0) / 1000),
-                apple: String(x.trackId),
-              }),
-            );
-        } catch {}
-      }
-      if (cache && !signal.aborted && tracks.length)
-        await write([
-          ["recommendations", { id, time: Date.now(), tracks }],
-        ]).catch(() => {});
-      return tracks;
-    } catch (e) {
-      if (old && old.time > Date.now() - 7 * 86400000 && !signal.aborted)
-        return old.tracks;
-      throw e;
-    } finally {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", stop);
-    }
-  });
-  tail = job.catch(() => {});
-  running.set(id, { job, signal });
-  try {
-    return await job;
-  } finally {
-    if (running.get(id)?.job === job) running.delete(id);
-  }
 }
 export const weights = {
   seed: 8,

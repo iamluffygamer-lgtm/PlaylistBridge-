@@ -1,3 +1,4 @@
+import { consentText } from "./contributions.js";
 import { openDB, all, get, write, stores, uid } from "./storage.js";
 import {
   key,
@@ -623,8 +624,9 @@ function edit(p, isLikes = false, keep = false) {
     ][sort.selectedIndex];
     if (cmp) shown.sort(cmp);
     rows.replaceChildren();
+    const positions = new Map(ts.map((t, i) => [t, i]));
     shown.slice(0, limit).forEach((t, j) => {
-      const i = ts.indexOf(t),
+      const i = positions.get(t),
         c = field("Select " + t.title, selected.has(t.id), "checkbox");
       c.onchange = () =>
         c.checked ? selected.add(t.id) : selected.delete(t.id);
@@ -1342,6 +1344,7 @@ async function privacy() {
     ),
   );
   for (const [k, s] of [
+    ["contribute", consentText],
     ["private", "Private listening · pause recording and search caching"],
     ["noHistory", "Disable listening history"],
     ["off", "Disable personalized discovery"],

@@ -8,7 +8,7 @@
  *   • External (Firebase, YouTube)     → Network Only (never cache)
  */
 
-const CACHE_NAME = "pb-shell-v3-1";
+const CACHE_NAME = "pb-shell-v3-2";
 
 /* Files to pre-cache on install — the app shell */
 const SHELL_FILES = [
@@ -24,6 +24,10 @@ const SHELL_FILES = [
   "/library.css",
   "/library.js",
   "/music.js",
+  "/identity.js",
+  "/classification.js",
+  "/contributions.js",
+  "/providers.js",
   "/storage.js",
   "/portable.js",
   "/site.webmanifest",
