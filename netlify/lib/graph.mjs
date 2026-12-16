@@ -230,7 +230,14 @@ export async function graphRead(
           if (route.length > 4) continue;
           for (const e of (await lookup(route.at(-1))).rows.slice(0, 10)) {
             if (e.id === ids[1])
-              return { state: "ready", path: [...route, e.id] };
+              return {
+                state: "ready",
+                path: [...route, e.id],
+                titles: [
+                  ...route.map((id) => cache.get(id).seed.title),
+                  e.title,
+                ],
+              };
             if (!seen.has(e.id) && seen.size < 40) {
               seen.add(e.id);
               queue.push([...route, e.id]);

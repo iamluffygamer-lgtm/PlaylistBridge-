@@ -63,6 +63,7 @@ try:
             env.update({"PB_INTEL_"+feature:"true" for feature in ["PROCESS","INGEST","WORKER","RANK","RECOMMEND","DIAGNOSTICS"]})
             subprocess.run(["node","tests/intelligence.mjs"],env=env,check=True,timeout=150)
             if os.environ.get("PB_TEST_INTEL_UI"):
+                env.update({"PB_GRAPH_"+k:"true" for k in ["PROCESS","SONGS","RECOMMEND","ARTISTS","EXPLORER","JOURNEY","GEMS"]})
                 subprocess.run([os.sys.executable,"tests/intelligence-ui.py"],env=env,check=True,timeout=90)
         if os.environ.get('PB_TEST_UI'):
             subprocess.run([os.sys.executable,'tests/sharing.py'],env=env,check=True,timeout=120)

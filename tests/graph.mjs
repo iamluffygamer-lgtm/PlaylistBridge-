@@ -92,4 +92,7 @@ export async function testGraph({
     "PASS graph job recovery, concurrent lease, replay, filters, artist, journey, API, raced withdrawal correction ms",
     performance.now() - start,
   );
+  assert.equal((await call("contribute", payload([500, 501, 505])))[0], 201);
+  await drain(db);
+  await refreshGraph(db);
 }

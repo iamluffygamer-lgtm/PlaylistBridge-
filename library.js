@@ -1048,6 +1048,37 @@ async function discover(
       options?.flags ||
       (await request("graph/status", signal).catch(() => null));
     if (signal.aborted) return;
+    if (flags?.explorer)
+      body.append(
+        btn("Graph Explorer", async () => {
+          const container = view("Graph Explorer"),
+            target = select("Destination playlist", targets(), dest?.id || "");
+          const stop = abort.signal;
+          container.append(
+            target,
+            txt(
+              "Explore the first song or search by exact credits. Lookups send song IDs.",
+            ),
+          );
+          const { explorer } = await import("./graph-view.js");
+          if (!stop.aborted)
+            await explorer({
+              seed: seed[0],
+              flags,
+              signal: stop,
+              body: container,
+              btn,
+              field,
+              select,
+              node,
+              row,
+              txt,
+              songRow,
+              play,
+              add: (t) => accept(find(target.value), [t]),
+            });
+        }),
+      );
     if (flags?.recommend) {
       const category = select(
         "Community context",
@@ -1113,6 +1144,23 @@ async function discover(
             new Set([...lists.flatMap((p) => p.tracks), ...likes].map(key)),
           ),
         );
+        if (seed.length > 1 && data.groups.length) {
+          const covered = data.groups.filter((g) => g.rows.length).length;
+          const links = data.groups.filter((g) =>
+            g.rows.some((e) => data.groups.some((x) => x.seed?.id === e.id)),
+          ).length;
+          body.append(
+            txt(
+              "Sample coverage · " +
+                covered +
+                " of " +
+                data.groups.length +
+                " seeds have results. " +
+                links +
+                " have links within this sample. Missing links are unknown.",
+            ),
+          );
+        }
         if (data.state !== "ready")
           body.append(
             txt(

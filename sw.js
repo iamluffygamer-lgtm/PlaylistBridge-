@@ -25,6 +25,7 @@ const SHELL_FILES = [
   "/library.js",
   "/intelligence-client.js",
   "/graph-client.js",
+  "/graph-view.js",
   "/sharing-client.js",
   "/sharing.js",
   "/sharing.css",

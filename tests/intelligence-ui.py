@@ -36,6 +36,21 @@ try:
         assert p.get_by_placeholder("Playlist name").input_value()=="Community picks"
         assert not errors,errors
         print("PASS local opt-in, preview, private fields excluded, withdrawal, duplicate suppression, discovery and local selection")
+        click("My Library");click("Sad private words");click("Playlist Radio")
+        click("Graph Explorer")
+        p.get_by_placeholder("Exact song title").fill("Demo 500")
+        p.get_by_placeholder("Exact artist").fill("Act 500")
+        click("Search graph");see("No supported connections · stale")
+        subprocess.run(["node","scripts/intelligence.mjs","graph"],check=True)
+        click("Search graph");see("Expand Demo 501")
+        click("Zoom in");click("Expand Demo 501");see("Expand Demo 500")
+        p.get_by_placeholder("Destination title").fill("Demo 500")
+        p.get_by_placeholder("Destination artist").fill("Act 500")
+        click("Music Journey");see("Demo 501 → Demo 500")
+        p.get_by_label("Graph confidence").select_option("0.6")
+        see("No supported connections · insufficient")
+        assert not errors,errors
+        print("PASS mobile graph search, expansion, journey and confidence filter")
         b.close()
 finally:
     server.terminate()
