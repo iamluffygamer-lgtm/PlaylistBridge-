@@ -4,7 +4,7 @@
 
 - Only disposable Firestore and browser fixtures were used. Netlify CLI routing, edge headers, production-like IAM, TTL execution, composite index builds, monitoring and billing have not been verified in staging. Production is hard-disabled for new sharing.
 - The proposed Firestore rules make legacy writes read-only. Do not deploy them while the old production UI still expects direct publication, Community writes and counter increments. Existing production integration has not been altered remotely.
-- A restricted YOUTUBE_API_KEY is required for new lookups. Real embeds, referrers, viewability, quota, playback transitions and provider licenses need verification. The earlier unofficial search fallback has been removed. See METADATA_PROVIDER_REVIEW.md.
+- Keyless lookup depends on third-party Invidious uptime and YouTube page structure. Verify live availability, embedding and provider permissions before release.
 - Same-origin scripts can access local keys. Management backups are unencrypted and bound to the site origin. No administrator reset or account recovery exists. Reports have no moderation dashboard.
 
 ## Operational limits

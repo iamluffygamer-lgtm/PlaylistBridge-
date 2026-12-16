@@ -9,6 +9,6 @@ Production is disabled. These checks do not authorize deploying, pushing or chan
 - [ ] Check that logs, monitoring and errors redact authorization, private headers and bodies. Review third-party scripts with access to the app origin.
 - [ ] Verify actual legacy links, social previews, WhatsApp, native share and downloaded QR scanning. Confirm no unlisted links are in sitemaps and conditional requests fail after revocation.
 - [ ] Test Safari, Firefox, iOS standalone, Android installed, keyboard and screen readers. Check short viewports, quotas and upgrade with old tabs open.
-- [ ] Verify restricted YouTube lookup and real visible playback. Complete provider retention, attribution, redistribution, privacy and licensing review.
+- [ ] Verify keyless lookup and fallback and real visible playback. Complete provider retention, attribution, redistribution, privacy and licensing review.
 - [ ] Run concurrency tests, tune address quotas and storage budget, configure edge protection and billing alerts, and assign moderation ownership.
 - [ ] Coordinate legacy writer retirement separately. Verify recovery and rollback. Obtain explicit approval before any production enablement, migration or rules change.

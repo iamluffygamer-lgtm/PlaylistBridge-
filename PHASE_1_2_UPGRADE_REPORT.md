@@ -8,7 +8,7 @@
 - My Shares verifies ownership, reports snapshot changes, preserves URLs across updates, and supports key rotation, separate private transfer, revocation and deletion. Lost create responses can be recovered without duplicate publication.
 - /p/ and /f/ serve escaped HTML with canonical and Open Graph metadata. Recipients can page through collections, open playlists on demand, play, shuffle, import, duplicate, export, report or reshare. Copy, native sharing, WhatsApp, offline QR generation and downloadable typography cards use only public information.
 - Community adds public playlists and collections with recent and raw-open sorting, loaded-page title/category search, count filters and pagination. Legacy links and the existing production browser flow remain distinct. See [the architecture audit](SHARING_ARCHITECTURE.md).
-- The local editor, folder ordering, artwork, likes, discovery, Smart Extend, Smart Shuffle, local history, privacy controls, portable v1/v2 imports, SEO entry points and PWA remain available. The earlier background player and unofficial video lookup were removed. New lookups require server configuration.
+- The local editor, folder ordering, artwork, likes, discovery, Smart Extend, Smart Shuffle, local history, privacy controls, portable v1/v2 imports, SEO entry points and PWA remain available. The visible player uses keyless Invidious lookup with a YouTube HTML fallback.
 - The [API](API_REFERENCE.md) covers status, create, legacy and current reads, paginated summaries, individual parts, verify, PATCH, rotate-token, revoke, DELETE, engagement, report and two discovery endpoints. Production intelligence ingestion is absent.
 
 ## Data and security
@@ -17,7 +17,7 @@ IndexedDB 4 adds shareKeys. The version 3 upgrade does not rerun folder migratio
 
 [Firestore schema 1](FIREBASE_SCHEMA.md) stores bounded metadata and playlist parts, separate digest records, aggregate counts, operation receipts, budgets, reports, audit events and transactional rate buckets. A browser-generated 256-bit capability is saved before sending. The server issues a separate 192-bit random ID, stores a digest, checks revisions and performs atomic writes. Only approved public content is discoverable. Public parts require revalidation and inactive shares reject reads. [Security review](FIREBASE_SECURITY.md) details the trust boundary and legacy rule incompatibility.
 
-Use [isolated configuration](FIREBASE_STAGING_SETUP.md) for the emulator or a dedicated staging project. PB_CLOUD and PB_PUBLISH default off. An exact origin, isolated project, rate secret and either the loopback emulator or a matching staging identity are required. YOUTUBE_API_KEY is separate. No environment secret is copied by the static build.
+Use [isolated configuration](FIREBASE_STAGING_SETUP.md) for the emulator or a dedicated staging project. PB_CLOUD and PB_PUBLISH default off. An exact origin, isolated project, rate secret and either the loopback emulator or a matching staging identity are required. No environment secret is copied by the static build.
 
 ## Actual tests
 
@@ -28,7 +28,7 @@ All seven pre-existing suites passed before edits. The final combined run of nin
 | tests/browser.py | Passed paste, no automatic writes in conversion, Spotify, like, save, editor, undo, Smart Extend, Smart Shuffle queue, backup, tab changes, invalid imports, rollback and erase |
 | tests/integration.py | Passed simulated playback and private mode, legacy hydration and publish doubles, provider failure, quota rollback, scoped cache and offline reload |
 | tests/foundation.py | Passed v2 and v3 upgrades, custom folder image, order and transfers, stable history and consent boundaries |
-| tests/functions.mjs | Passed method, size, legacy redirect, escaped metadata, missing video key and simulated official lookup |
+| tests/functions.mjs | Passed method, size, legacy redirect, escaped metadata, simulated Invidious and YouTube HTML lookup, empty results and outages |
 | tests/music.mjs | Passed identity, classification, provider timeout, cancellation, cache and privacy |
 | tests/publishing.mjs | Passed contracts, consent bounds, order-independent fingerprint and separate withdrawal receipt |
 | tests/firestore.py | Passed anonymous rules checks for public, unlisted and revoked reads, denial of manager reads, unrestricted listing, deletion, counter edits and protected writes |

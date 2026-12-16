@@ -14,7 +14,6 @@ Use Node 22 or newer in a Git checkout. Run npm ci and npm run build. The static
 | PB_PUBLISH | Only true permits creation and PATCH. Leave false until ready. Revocation and deletion remain possible when the API is on. |
 | PB_MAX_TRACKS | Optional integer 1–25,000. Default 2,500. |
 | PB_BUDGET_BYTES | Optional positive integer for active input bytes. Default 52,428,800. |
-| YOUTUBE_API_KEY | Restricted server-side YouTube Data API key for new video searches. Missing key returns 503. |
 | CONTEXT, URL | Netlify-provided runtime values. Production context disables the new API. The legacy metadata handler uses these for the existing production origin. |
 
 Copy .env.example only into a private environment. Do not use production credentials. For local testing, set both flags true and generate a new rate secret. Start the emulator with firestore.proposed.rules. The automated route below supplies temporary local settings and a disposable project instead.

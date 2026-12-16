@@ -29,21 +29,32 @@ assert.equal(guard(event).statusCode,429)
 console.log('PASS method, body size, metadata query, link input, OG escaping, legacy redirect and rate guard')
 const {handler:youtube}=await import("../netlify/functions/ytsearch.js")
 const video={httpMethod:"POST",headers:{"x-nf-client-connection-ip":"video-test"},body:JSON.stringify({query:"Synthetic"})}
-const previous=process.env.YOUTUBE_API_KEY
-try{
- delete process.env.YOUTUBE_API_KEY
- assert.equal((await youtube(video)).statusCode,503)
- process.env.YOUTUBE_API_KEY="fixture"
+try {
+ const requests=[]
  globalThis.fetch=async url=>{
- const u=new URL(url)
- assert.equal(u.hostname,"www.googleapis.com")
- assert.equal(u.searchParams.get("videoEmbeddable"),"true")
- return Response.json({items:[{id:{videoId:"12345678901"}}]})
+   requests.push(new URL(url))
+   return Response.json([{videoId:"12345678901",title:"Synthetic",lengthSeconds:60}])
  }
- assert.equal(JSON.parse((await youtube(video)).body).videoId,"12345678901")
-}finally{
- globalThis.fetch=orig
- if(previous===undefined)delete process.env.YOUTUBE_API_KEY
- else process.env.YOUTUBE_API_KEY=previous
-}
-console.log("PASS video search missing key and simulated official lookup")
+ assert.equal((await youtube({...video,body:'{}'})).statusCode,400)
+ assert.equal(JSON.parse((await youtube(video)).body).source,"invidious")
+ assert.equal(requests.length,1)
+ assert.equal(requests[0].hostname,"inv.nadeko.net")
+ assert.equal(requests[0].searchParams.get("q"),"Synthetic official audio")
+ requests.length=0
+ globalThis.fetch=async url=>{
+   requests.push(new URL(url))
+   if(requests.length===1)throw Error("Offline")
+   if(requests.length===2)return Response.json([{videoId:"invalid"}])
+   if(requests.length===3)return new Response("",{status:503})
+   return new Response('var ytInitialData = {"videoId": "abc12345_-X"}')
+ }
+ assert.deepEqual(JSON.parse((await youtube(video)).body),{videoId:"abc12345_-X",source:"scrape"})
+ assert.equal(requests.length,4)
+ assert.equal(requests[3].hostname,"www.youtube.com")
+ assert.equal(requests[3].searchParams.get("search_query"),"Synthetic official audio")
+ globalThis.fetch=async()=>new Response('var ytInitialData = {}')
+ assert.equal((await youtube(video)).statusCode,404)
+ globalThis.fetch=async()=>new Response("",{status:503})
+ assert.equal((await youtube(video)).statusCode,503)
+}finally{globalThis.fetch=orig}
+console.log("PASS keyless Invidious lookup, YouTube HTML fallback, empty results and outages")
