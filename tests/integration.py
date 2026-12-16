@@ -53,7 +53,7 @@ with sync_playwright() as pw:
  }"""))
  c=b.new_context();p=attach(c)
  p.evaluate("""async()=>{await caches.open('pb-shell-v1');await caches.open('other-app');await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready}""")
- p.wait_for_function('async()=> (await caches.keys()).includes("pb-shell-v3-4")&&!(await caches.keys()).includes("pb-shell-v1")')
+ p.wait_for_function('async()=> (await caches.keys()).includes("pb-shell-v3-5")&&!(await caches.keys()).includes("pb-shell-v1")')
  assert p.evaluate("async()=> (await caches.keys()).includes('other-app')")
  c.set_offline(True);p.reload(wait_until='domcontentloaded');click('My Library');see('Your music. Your rules.')
  print('PASS service worker activation, scoped cache cleanup, offline shell')

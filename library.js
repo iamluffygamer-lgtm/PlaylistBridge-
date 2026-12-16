@@ -1,3 +1,11 @@
+import { taxonomy } from "./classification.js";
+import {
+  community,
+  combine,
+  sequence,
+  request,
+  sample,
+} from "./graph-client.js";
 import {
   intelligenceUI,
   afterMusicEdit,
@@ -934,6 +942,8 @@ async function discover(
   mode = "For You",
   count = 25,
   refresh = false,
+  options = null,
+  previous = [],
 ) {
   let body = view("Discover"),
     signal = abort.signal;
@@ -950,7 +960,8 @@ async function discover(
       .split(",")
       .map((x) => x.trim())
       .filter(Boolean);
-  const again = (m = mode, r = false) => discover(seed, dest, m, count, r);
+  const again = (m = mode, r = false) =>
+    discover(seed, dest, m, count, r, options, previous);
   const context = seed.length
     ? "From " +
       seed[0].title +
@@ -1031,7 +1042,95 @@ async function discover(
   status.className = "loading";
   body.append(status);
   const pool = [];
-  for (let term of new Set(terms)) {
+  let data = { groups: [] };
+  if (seed.length && !prefs.private) {
+    const flags =
+      options?.flags ||
+      (await request("graph/status", signal).catch(() => null));
+    if (signal.aborted) return;
+    if (flags?.recommend) {
+      const category = select(
+        "Community context",
+        [["", "Any context"], ...taxonomy.map((c) => [c.id, c.name])],
+        options?.category || "",
+      );
+      const style = select(
+        "Discovery mode",
+        [
+          "Stay in the vibe",
+          "Explore more",
+          ...(flags.gems ? ["Hidden gems"] : []),
+          "Change direction",
+        ],
+        options?.style || "Stay in the vibe",
+      );
+      const language = field("Verified language code", options?.language || "");
+      const confidence = select(
+        "Minimum confidence",
+        [
+          ["0", "All published"],
+          ["0.4", "40% support score"],
+          ["0.6", "60% support score"],
+        ],
+        options?.confidence || "0",
+      );
+      body.append(
+        txt(
+          "Community lookup sends only these song IDs and selected filters. Hidden gems use PlaylistBridge popularity.",
+        ),
+        txt(
+          sample(seed)
+            .map((t) => t.title)
+            .join(" · "),
+        ),
+        row(
+          category,
+          style,
+          language,
+          confidence,
+          btn("Similar Songs", () =>
+            discover(seed, dest, mode, count, true, {
+              flags,
+              category: category.value,
+              style: style.value,
+              language: language.value.trim(),
+              confidence: confidence.value,
+            }),
+          ),
+        ),
+      );
+      if (options) {
+        data = await community(seed, signal, options).catch(() => ({
+          groups: [],
+          state: "unavailable",
+        }));
+        if (signal.aborted) return;
+        pool.push(
+          ...combine(
+            data,
+            options,
+            model,
+            new Set([...lists.flatMap((p) => p.tracks), ...likes].map(key)),
+          ),
+        );
+        if (data.state !== "ready")
+          body.append(
+            txt(
+              "Community graph · " +
+                data.state +
+                ". No reliable match for this request.",
+            ),
+          );
+        if (data.groups.some((g) => g.fallback))
+          body.append(
+            txt("Limited category evidence. Showing general connections too."),
+          );
+      }
+    }
+  }
+  for (let term of new Set(
+    options?.style === "Hidden gems" || options?.language ? [] : terms,
+  )) {
     if (signal.aborted) return;
     try {
       pool.push(
@@ -1045,6 +1144,7 @@ async function discover(
     seed.length
       ? pool.filter(
           (t) =>
+            t.graphBonus ||
             contextProfile.artists.has(norm(t.artist)) ||
             contextProfile.genres.has(norm(t.genre)),
         )
@@ -1052,6 +1152,7 @@ async function discover(
     model,
     [
       ...seed,
+      ...previous,
       ...(prefs.off ? [] : [...lists.flatMap((p) => p.tracks), ...likes]),
     ],
     prefs,
@@ -1060,7 +1161,22 @@ async function discover(
   );
   if (mode === "Surprise Me") results = shuffle(results).slice(0, 1);
   results = results.slice(0, count);
+  if (options?.style === "Change direction")
+    results.sort(
+      (a, b) =>
+        Number(a.reason.startsWith("Community category")) -
+        Number(b.reason.startsWith("Community category")),
+    );
+  results = results.map(
+    ({ t: { graphBonus, graphReason, ...t }, ...rest }) => ({ t, ...rest }),
+  );
   if (!results.length) {
+    if (mode === "Smart Shuffle")
+      body.append(
+        btn("Play existing tracks", () =>
+          play(sequence(shuffle(seed), data.groups, model), dest.id),
+        ),
+      );
     body.append(
       txt(
         "No verified matches available. Try a different artist or refresh later.",
@@ -1114,12 +1230,46 @@ async function discover(
       target,
       btn("Add all " + ts.length, () => accept(find(target.value), ts)),
       btn("Save as new", () => form(create(mode, ts))),
+      btn("Next songs", () =>
+        discover(
+          seed,
+          dest,
+          mode,
+          count,
+          true,
+          options,
+          [...previous, ...ts].slice(-250),
+        ),
+      ),
     ),
   );
-  if (mode === "Smart Shuffle")
-    body.append(
-      btn("Play shuffled mix", () => play(shuffle(seed.concat(ts)), dest.id)),
+  if (mode === "Smart Shuffle") {
+    const intensity = select(
+      "Discovery intensity",
+      [
+        ["0", "Existing only"],
+        ["5", "Up to 5 new"],
+        ["10", "Up to 10 new"],
+        ["50", "All suggestions"],
+      ],
+      "50",
     );
+    body.append(
+      row(
+        intensity,
+        btn("Play shuffled mix", () =>
+          play(
+            sequence(
+              shuffle(seed.concat(ts.slice(0, +intensity.value))),
+              data.groups,
+              model,
+            ),
+            dest.id,
+          ),
+        ),
+      ),
+    );
+  }
   for (const { t, reason } of results) {
     let item = node(
       "section",

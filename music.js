@@ -131,7 +131,7 @@ export function rank(pool, profile, exclude, prefs, day = "", similar = false) {
       genre = profile.genres.get(g) || 0,
       language = profile.languages.get(norm(t.language)) || 0;
     if (similar && artist) continue;
-    let score = artist + genre + language;
+    let score = artist + genre + language + (t.graphBonus || 0);
     if (score <= 0) continue;
     if (day)
       score *=
@@ -143,11 +143,12 @@ export function rank(pool, profile, exclude, prefs, day = "", similar = false) {
       t,
       score,
       reason:
-        artist > 0
+        t.graphReason ||
+        (artist > 0
           ? "Artist match · " + t.artist
           : genre > 0
             ? "Genre match · " + t.genre
-            : "Language match · " + t.language,
+            : "Language match · " + t.language),
     });
   }
   const out = [];
