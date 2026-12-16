@@ -181,7 +181,11 @@ console.log(
   performance.now() - withdrawalStart,
 );
 
-await call("contribute",payload([0,4]),key())
-await drain(db)
-await publishRankings(db)
+await call("contribute", payload([0, 4]), key());
+await drain(db);
+await publishRankings(db);
+ip = "graph-test";
+await (
+  await import("./graph.mjs")
+).testGraph({ db, call, payload, key, drain, candidate, song, cfg });
 await db.terminate();

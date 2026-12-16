@@ -75,6 +75,17 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "graphSnapshots",
+      "fieldPath": "index",
+      "indexes": []
+    },
+    { "collectionGroup": "songNeighbors", "fieldPath": "rows", "indexes": [] },
+    {
+      "collectionGroup": "artistNeighbors",
+      "fieldPath": "rows",
+      "indexes": []
+    },
+    {
       "collectionGroup": "sharedCollections",
       "fieldPath": "items",
       "indexes": []

@@ -1,3 +1,4 @@
+import { refreshGraph, flag } from "../netlify/lib/graph.mjs";
 import { configuration, database } from "../netlify/lib/environment.mjs";
 import { enabled, day } from "../netlify/lib/intelligence.mjs";
 import { drain, rebuild } from "../netlify/lib/aggregate.mjs";
@@ -42,6 +43,15 @@ async function diagnostics() {
 try {
   const action = process.argv[2];
   const operations = {
+    graph: () => refreshGraph(db),
+    "graph-retry": () => refreshGraph(db),
+    "graph-rebuild": () => refreshGraph(db, true),
+    "graph-status": async () => {
+      if (!flag("DIAGNOSTICS")) throw Error("Disabled");
+      return (
+        (await db.doc("graphSnapshots/current").get()).data()?.stats || null
+      );
+    },
     drain: () => drain(db),
     retry: () => drain(db, 30, true),
     rebuild: () => rebuild(db),

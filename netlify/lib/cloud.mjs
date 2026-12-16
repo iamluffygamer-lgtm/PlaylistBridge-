@@ -133,7 +133,7 @@ async function execute(event) {
   requireThat(
     !rest.length &&
       target &&
-      ["community", "share", "intelligence"].includes(scope),
+      ["community", "share", "intelligence", "graph", "recommendations"].includes(scope),
     404,
     "MISSING",
   );
@@ -142,6 +142,10 @@ async function execute(event) {
   const ip = h["x-nf-client-connection-ip"] || (cfg.local ? "local" : null);
   requireThat(ip, 503, "UNAVAILABLE");
   const db = database(cfg);
+  if (scope === "graph" || scope === "recommendations") {
+    const { graphAPI } = await import("./graph.mjs");
+    return graphAPI({ db, cfg, ip, event, path, q, h, throttle, reply });
+  }
   if (scope === "intelligence") {
     const { intelligence } = await import("./intelligence.mjs");
     return intelligence({ db, cfg, h, ip, event, path, q, throttle, reply });

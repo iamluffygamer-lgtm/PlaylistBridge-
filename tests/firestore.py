@@ -44,6 +44,9 @@ try:
         request(col+'/test',403,{'title':'x'})
         if col!='sharedCollections':request(col+'/test',403)
     print('PASS Firestore emulator legacy reads, malformed create, visibility, revocation and private collections')
+    for collection in ["songNeighbors","artistNeighbors","graphSnapshots","graphAggregationJobs","contributions"]:
+        request(collection+"/private",403)
+        request(collection+"/private",403,{"fake":"edge"})
     request("shareManagers/test",200,{"digest":"synthetic"},True)
     request("shareManagers/test",403)
     request("shareManagers/test",403,method="DELETE")
