@@ -103,4 +103,54 @@ ip = "worker";
 console.log(
   "PASS ingestion, idempotency, concurrency, near duplicates, consent, validation, budget, throttle",
 );
+const { drain, applyJob, rebuild, model, evidence, scores } =
+  await import("../netlify/lib/aggregate.mjs");
+const { day } = await import("../netlify/lib/intelligence.mjs");
+const common = db.doc("songCategoryStats/" + candidate(song(0)).alias);
+const [a, c] = await Promise.all([applyJob(db, row.id), applyJob(db, row.id)]);
+assert.equal(+a + +c, 1);
+const readDays = async () => (await common.get()).data().days;
+const evidenceNow = async () => evidence(await readDays(), Date.now(), model());
+assert.equal(
+  scores(await evidenceNow(), { labels: {}, total: 1 }, model())[0].eligible,
+  false,
+);
+const startWorker = performance.now();
+const batch = await drain(db);
+assert.equal(batch.processed, 2);
+assert.equal((await drain(db)).processed, 0);
+console.log("Worker ms", performance.now() - startWorker);
+const more = await call("contribute", payload([0, 3]));
+assert.equal(more[0], 201);
+await db
+  .doc("aggregationJobs/" + more[1].id)
+  .update({ state: "failed", attempts: 3 });
+assert.equal((await drain(db, 10, true)).processed, 1);
+const sample = await evidenceNow();
+assert.equal(sample.labels.sad.count, 3);
+const score = (global) =>
+  scores(
+    sample,
+    { total: 20, labels: { sad: { weighted: global } } },
+    model(),
+  )[0];
+assert(score(2).eligible && score(2).strength > score(16).strength);
+assert.equal(score(2).confidence,score(16).confidence);
+const beforeRebuild = await readDays();
+await rebuild(db);
+assert.deepEqual(await readDays(), beforeRebuild);
+console.log(
+  "PASS sparse evidence, atomic worker race, failed job retry, baseline correction and rebuild",
+);
+const withdrawalStart = performance.now();
+for (let i = 0; i < 2; i++)
+  assert.equal((await call("withdraw", { id: row.id }, token))[0], 200);
+await drain(db);
+assert.equal((await evidenceNow()).labels.sad.count, 2);
+assert.equal((await db.doc("contributions/" + row.id).get()).exists, false);
+console.log(
+  "PASS idempotent withdrawal and correction ms",
+  performance.now() - withdrawalStart,
+);
+
 await db.terminate();
