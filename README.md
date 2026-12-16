@@ -1,10 +1,14 @@
-# PlaylistBridge 3.0 · Phase 1
+# PlaylistBridge 3.0 · Phase 1.1
 
 **Your music. Your rules.** No accounts. No lock-in. Your personal library stays with you.
 
 Paste one song per line on Home, choose a platform and generate links. Choose **Save to Library** to keep the results in the current browser. Pick a name, folder, description and cover. Use **Fix** for incorrect matches. Use arrows or drag in playlist order with no search filter. Use the checkboxes to move multiple songs. Changes to song order save automatically. Smart Extend previews available matches before adding them.
 
 **Create public link** and **Publish to Community** both put data in a publicly readable Firestore collection after confirmation. Local saves do neither. Older public posts do not become private after this upgrade.
+
+Open **My Library → Folders** to create, rename, duplicate, organize or export folders. Use **Move to folder** with selected playlists. Choose **Privacy & storage** to manage the optional contribution preference. The upgrade sends no contributions.
+
+Read the [migration guide](MIGRATION_GUIDE.md) before upgrading. See the [implementation report](PHASE_1_1_UPGRADE_REPORT.md) for verification and rollout limits.
 
 ## Migration and recovery
 
@@ -29,7 +33,12 @@ Use Python 3 with Playwright and a Chromium executable named chromium on PATH. F
 python -m pip install playwright
 python tests/browser.py
 python tests/integration.py
+python tests/foundation.py
 node tests/functions.mjs
+node tests/music.mjs
+node tests/publishing.mjs
+# Requires the cached Firestore emulator JAR and compatible Java
+python tests/firestore.py
 ```
 
 The browser tests serve loopback HTTP, intercept external requests and use fresh profiles. They do not post to Firestore or require real music accounts. See AUDIT.md for the original regression checklist, DESIGN.md for data flows and formats, and PHASE_1_IMPLEMENTATION_REPORT.md for evidence and release limitations.
