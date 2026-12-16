@@ -1,3 +1,4 @@
+import { sharing } from "./sharing.js";
 import { visibleTracks } from "./editor.js";
 import { reconcile, folderRecord } from "./folders.js";
 import { folderView } from "./folder-view.js";
@@ -22,6 +23,7 @@ function openFolders() {
     create,
     edit,
     reopen: openFolders,
+    publish,
   });
 }
 function destination(name, ops) {
@@ -345,6 +347,20 @@ function filterBox(f) {
   };
   return n;
 }
+const { mine, publish } = sharing({
+  view,
+  btn,
+  field,
+  select,
+  row,
+  txt,
+  heading,
+  node,
+  notice,
+  artwork,
+  library,
+  safe,
+});
 function library() {
   const selected = new Set(),
     grid = node("div", prefs.list ? "stack" : "collection"),
@@ -367,6 +383,7 @@ function library() {
       btn("Import", importer),
       btn("Backup", () => backup(selected.size ? chosen() : lists)),
       btn("Trash", trash),
+      btn("My Shares", mine),
     ),
   );
   if (
@@ -446,6 +463,7 @@ function library() {
       }),
     ),
     row(
+      btn("Share selected", () => publish("collection", need())),
       btn("Merge", () =>
         form(
           create(
@@ -473,7 +491,13 @@ function library() {
   draw();
 }
 async function remove(ps) {
-  if (confirm("Move " + ps.length + " playlists to trash?")) {
+  if (
+    confirm(
+      "Move " +
+        ps.length +
+        " playlists to trash? Published snapshots stay online until revoked in My Shares.",
+    )
+  ) {
     await commit(
       ps.flatMap((p) => [
         [P, p.id],
@@ -748,6 +772,7 @@ function edit(p, isLikes = false, keep = false) {
       row(
         btn("+ Search", () => lookup("", (x) => append(p, [x]))),
         btn("Edit details", () => form(p)),
+        btn("Share playlist", () => publish("playlist", [p])),
         btn("Duplicate", () =>
           form({
             ...p,
@@ -1476,6 +1501,13 @@ async function privacy() {
       ),
       danger("Empty trash", () => commit([[T, null]])),
       danger("Delete all personal data in this browser", async () => {
+        if (
+          (await all("shareKeys")).length &&
+          !confirm(
+            "Delete private management keys too? Published links stay online and you may lose control.",
+          )
+        )
+          return;
         window.stopLogging?.();
         abort?.abort();
         localStorage.removeItem("pb_last_playlist");
@@ -1568,3 +1600,16 @@ for (const [id, f] of [
 addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !root.hidden) home();
 });
+
+if (location.hash === "#play-share")
+  ready
+    .then(
+      safe(() => {
+        const queue = JSON.parse(sessionStorage.getItem("pbSharedQueue"));
+        sessionStorage.removeItem("pbSharedQueue");
+        history.replaceState(null, "", "/");
+        if (Array.isArray(queue) && queue.length <= 500)
+          play(queue.map((title) => track({ title })));
+      }),
+    )
+    .catch(() => {});

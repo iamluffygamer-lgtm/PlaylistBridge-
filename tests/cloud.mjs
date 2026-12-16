@@ -138,7 +138,8 @@ assert.equal((await db.collection("sharedCollections").get()).size, before);
 process.env.PB_PUBLISH = "false";
 await call("POST", "share/folder", input, 503);
 process.env.PB_PUBLISH = "true";
-ip="127.0.0.2";for (let i = 0; i < 10; i++) await call("POST", "share/folder", {}, 400);
+ip = "127.0.0.2";
+for (let i = 0; i < 10; i++) await call("POST", "share/folder", {}, 400);
 await call("POST", "share/folder", {}, 429);
 console.log(
   "PASS Admin emulator publication, visibility, HTML, pagination, authorization, revocation, deletion, budgets and rate limits",

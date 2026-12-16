@@ -292,7 +292,9 @@ export function plan(
   reserved = [],
 ) {
   const replace = mode === "Replace",
-    ops = replace ? stores.map((n) => [n, null]) : [];
+    ops = replace
+      ? stores.filter((n) => n !== "shareKeys").map((n) => [n, null])
+      : [];
   const remap = new Map(),
     folderMap = new Map();
   function resolve(incoming, current, field, kind) {

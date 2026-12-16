@@ -1,0 +1,127 @@
+.sharedPage {
+  margin: 0;
+  background: #f7f6fc;
+  color: #222035;
+  font:
+    16px/1.55 system-ui,
+    sans-serif;
+  color-scheme: light dark;
+}
+.sharedPage main,
+.cloud.catalog {
+  max-width: 940px;
+  margin: auto;
+  padding: clamp(18px, 5vw, 58px) max(18px, env(safe-area-inset-left))
+    calc(48px + env(safe-area-inset-bottom));
+}
+.cloud {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  text-align: left;
+}
+.cloud * {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+.cloud h1 {
+  font-size: clamp(2rem, 6vw, 4.6rem);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  margin: 32px 0 16px;
+}
+.cloud p {
+  margin: 10px 0;
+}
+.cloud article,
+.cloud section {
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  padding: 18px;
+  border: 1px solid #948bba44;
+  border-radius: 18px;
+  margin: 14px 0;
+}
+.cloud :is(button, a, input, select) {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 14px;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid #958ab94d;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  margin: 4px 6px 4px 0;
+  text-decoration: none;
+  cursor: pointer;
+}
+.cloud input[type="checkbox"] {
+  min-height: 18px;
+  width: 18px;
+  vertical-align: middle;
+  accent-color: #7945de;
+}
+.cloud button:hover,
+.cloud a:hover,
+.cloud .primary {
+  background: #6732c6;
+  color: white;
+}
+.cloud :focus-visible {
+  outline: 3px solid #9475f2;
+  outline-offset: 2px;
+}
+.cloud canvas {
+  width: min(240px, 100%);
+  display: block;
+  margin: 12px 0;
+  border-radius: 8px;
+}
+.cloud .tile {
+  display: grid;
+  place-items: center;
+  float: left;
+  margin: 0 14px 10px 0;
+  width: 68px;
+  aspect-ratio: 1;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #9161f1, #39236e);
+  color: white;
+  font: bold 26px system-ui;
+}
+.cloud .Lagoon {
+  background: linear-gradient(135deg, #198e88, #0c3848);
+}
+.cloud .Ember {
+  background: linear-gradient(135deg, #d35137, #67254f);
+}
+.cloud .tilesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+.cloud details {
+  margin: 12px 0;
+}
+.cloud summary {
+  cursor: pointer;
+  padding: 8px;
+}
+.cloud [aria-busy="true"] {
+  min-height: 84px;
+  background: linear-gradient(100deg, #9082c511, #998add30, #9082c511);
+  border-radius: 16px;
+  padding: 18px;
+}
+@media (prefers-color-scheme: dark) {
+  .sharedPage {
+    background: #101018;
+    color: #f6f4ff;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cloud * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -18,7 +18,9 @@ export function folderView({
   create,
   edit,
   reopen,
+  publish,
 }) {
+  const selected = new Set();
   const query = field("Search folders"),
     sort = select("Sort folders", ["Name", "Modified", "Created", "Playlists"]),
     out = node("div", "stack");
@@ -80,8 +82,8 @@ export function folderView({
       if (
         !confirm(
           trash
-            ? "Delete folder and move its playlists to trash?"
-            : "Delete folder and keep all playlists in My Library?",
+            ? "Delete folder and move its playlists to trash? Published snapshots stay online."
+            : "Delete folder and keep all playlists in My Library? Published snapshots stay online.",
         )
       )
         return;
@@ -103,6 +105,7 @@ export function folderView({
     }
     body.append(
       row(
+        btn("Share folder", () => publish("folder", [], [f])),
         btn("Duplicate folder", () => {
           const copies = ps.map((p) =>
             version({
@@ -173,8 +176,16 @@ export function folderView({
             b.playlistIds.length - a.playlistIds.length,
           ][sort.selectedIndex],
       )) {
+      const check = field(
+        "Select folder " + f.name,
+        selected.has(f),
+        "checkbox",
+      );
+      check.onchange = () =>
+        check.checked ? selected.add(f) : selected.delete(f);
       out.append(
         row(
+          check,
           artwork({ ...f, tracks: [] }),
           btn(f.name, () => details(f), "title"),
           txt(f.playlistIds.length + " playlists · " + f.description),
@@ -187,6 +198,10 @@ export function folderView({
     "Folders",
     row(
       btn("+ Folder", () => details(), "primary"),
+      btn("Share selected folders", () => {
+        if (!selected.size) throw Error("Select folders first");
+        return publish("collection", [], [...selected]);
+      }),
       query,
       sort,
     ),

@@ -1,6 +1,7 @@
 import { identity } from "./identity.js";
 import { migrate } from "./folders.js";
 export const stores = [
+  "shareKeys",
   "folders",
   "playlists",
   "likedTracks",
@@ -13,18 +14,18 @@ export const uid = () => crypto.randomUUID();
 let db, channel;
 export async function openDB(change) {
   db = await new Promise((resolve, reject) => {
-    const r = indexedDB.open("PlaylistBridgeDB", 3);
+    const r = indexedDB.open("PlaylistBridgeDB", 4);
     r.onblocked = () =>
       reject(Error("Close other PlaylistBridge tabs and reload"));
     r.onerror = () => reject(r.error);
-    r.onupgradeneeded = () => {
+    r.onupgradeneeded = (e) => {
       for (const name of stores) {
         const s = r.result.objectStoreNames.contains(name)
           ? r.transaction.objectStore(name)
           : r.result.createObjectStore(name, { keyPath: "id" });
         if (!s.indexNames.contains("time")) s.createIndex("time", "time");
       }
-      migrate(r.transaction);
+      if (e.oldVersion < 3) migrate(r.transaction);
     };
     r.onsuccess = () => resolve(r.result);
   });
