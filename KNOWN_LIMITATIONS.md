@@ -15,3 +15,7 @@
 - Management verification is sequential and shares a 45-per-minute limit. Large sets may require another visit after throttling. Check verified counts before backing up. A private file can contain at most 100 keys on import. Pending creation recovery is limited to 47 hours.
 - Hot budget and engagement documents can contend. The 20-operation concurrency guard is per instance. The cross-instance limiter uses Firestore transactions. Global edge concurrency and cost protection require configuration.
 - Browser checks used desktop Chromium including a 375-pixel viewport, a player double and a simulated provider. Custom folder upload and Smart Shuffle were exercised. Native device share, physical QR scanning, Firefox, Safari, installed mobile PWA and live playback remain unverified.
+
+## Phase 1.4
+
+This implementation is a capped operator-driven pilot. See [cost ceilings](GRAPH_COST_ESTIMATION.md) and [evaluation](RECOMMENDATION_EVALUATION.md). Credit-level artist nodes fragment catalogs. Graph edges are sampled, categories use repeat-label thresholds and generic fallback, and sparse reliability can exclude most songs. Private stale documents need cleanup. Small variations and copied sets are suppressed, but coordinated fake curation can still influence results. Playlist analysis covers at most four seeds. No universal coherence score, exhaustive search or automated continuous radio is provided.

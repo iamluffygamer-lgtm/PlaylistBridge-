@@ -9,3 +9,7 @@ Mutation requests require the configured Origin and JSON. Cross-origin requests 
 Rate limiting uses Firestore transactions shared across instances and an HMAC of action and the trusted Netlify address header. Per minute limits are 240 reads, 10 creates, 45 management checks or edits, 60 engagement events and 5 reports. The 20-operation concurrency ceiling is per process. Each attempted bucket transaction costs reads even after exhaustion. Deploy edge request and concurrency limits before public use. Verify edge header replacement, redact Authorization and request bodies in infrastructure logs, and monitor failed operations, contention and spend. Raw counts are manipulable. Reports are stored for later review.
 
 Remaining risks include same-origin script access to local keys, unencrypted capability files, forwarding unlisted links, cached copies outside our control, shared-IP throttling and hot documents. Server code never logs request headers, keys or raw database errors. Test operator logging independently before rollout.
+
+## Graph boundary
+
+The proposed catch-all denies browser reads and writes to raw observations, graph jobs, manifests, budgets and neighborhoods. Admin handlers require isolated configuration, origin checks, bounded inputs and a distributed rate bucket. Operator tooling runs outside public functions. An accountless client can falsify labels and vary sets. Suppression, support gates and spending limits cannot establish independent humans. A moderation process and abuse review remain required.

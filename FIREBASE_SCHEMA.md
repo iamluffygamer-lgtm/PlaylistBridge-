@@ -17,3 +17,7 @@ A snapshot has at most 50 parts of 500 tracks each, default 2,500 total tracks a
 Revoke removes all parts and replaces metadata with a minimal tombstone. The manager can still delete it. Deletion clears the manager and schedules the tombstone to expire after 48 hours. Use Firestore TTL on expiresAt for sharedCollections, rateBuckets, shareOperations, shareAudit and shareReports. Deletion access checks depend on state, never on TTL timing.
 
 Indexes are proposed in firestore.indexes.proposed.json. Discovery filters active, public and group with createdAt or opens descending and document ID descending as the tie-breaker. Parts and item arrays have index exemptions. No graph writes exist.
+
+## Intelligence and graph
+
+Schema 2 contributions hold current observations and applied evidence. contributionReceipts and contributionFingerprints separate withdrawal and duplicate control. aggregationJobs and songCategoryStats drive moodRankings. See [graph records](GRAPH_DATA_MODEL.md) for graphSnapshots, graphAggregationJobs, songNeighbors and artistNeighbors. The graph uses the default deadline single-field index and point reads. Proposed index exemptions omit the manifest map and adjacency arrays. No rules or indexes deployed.

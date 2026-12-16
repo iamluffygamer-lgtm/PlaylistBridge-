@@ -12,3 +12,9 @@ Production is disabled. These checks do not authorize deploying, pushing or chan
 - [ ] Verify keyless lookup and fallback and real visible playback. Complete provider retention, attribution, redistribution, privacy and licensing review.
 - [ ] Run concurrency tests, tune address quotas and storage budget, configure edge protection and billing alerts, and assign moderation ownership.
 - [ ] Coordinate legacy writer retirement separately. Verify recovery and rollback. Obtain explicit approval before any production enablement, migration or rules change.
+
+## Phase 1.4 release gates
+
+- Keep all PB_GRAPH flags off outside isolated tests. Verify staging credentials, proposed rules, index exemptions, quotas, kill switches, cleanup and retention before any rollout.
+- Validate graph consistency and correction races. Review provider permissions and moderation, measure representative quality, set up scheduling and alerts, and resolve [capacity limits](GRAPH_COST_ESTIMATION.md).
+- Keep Journey and Explorer experimental until query costs, mobile usability and evidence quality have independent review.
