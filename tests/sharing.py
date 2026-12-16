@@ -49,6 +49,11 @@ try:
         assert rec['token'] in backup.read_text()
         p=recipient=visit(b,path)
         see('Evening')
+        if os.getenv("PB_CAPTURE"):
+            for w,h in [(390,844),(1440,900),(768,1024),(360,800),(1280,800)]:
+                p.set_viewport_size(dict(width=w,height=h))
+                p.screenshot(path=f"screenshots/before/{w}-dark-shared.jpg")
+            p.set_viewport_size(dict(width=375,height=812))
         assert not p.evaluate('document.documentElement.scrollWidth>innerWidth')
         assert rec['token'] not in p.content() and 'Unrelated' not in p.content()
         click('Open playlist');see('Band - Synthetic')

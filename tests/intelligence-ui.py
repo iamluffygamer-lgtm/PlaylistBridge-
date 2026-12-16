@@ -15,6 +15,11 @@ try:
         p.get_by_placeholder("Description").fill("private note")
         click("Save");click("Contribute")
         see("Atlas — Lantern")
+        if os.getenv("PB_CAPTURE"):
+            for w,h in [(390,844),(1440,900),(768,1024),(360,800),(1280,800)]:
+                p.set_viewport_size(dict(width=w,height=h))
+                p.screenshot(path=f"screenshots/before/{w}-dark-consent.jpg")
+            p.set_viewport_size(dict(width=375,height=812))
         assert not requests
         click("Contribute now");see("active")
         assert len(requests)==1
