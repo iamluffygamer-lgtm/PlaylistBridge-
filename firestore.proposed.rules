@@ -2,6 +2,17 @@
 rules_version = '2';
 service cloud.firestore {
  match /databases/{database}/documents {
+  // Unlisted and management records are accessible through trusted functions only.
+  match /sharedCollections/{id} {
+   function published() {
+    return resource.data.visibility == 'public' && resource.data.state == 'active';
+   }
+   allow get: if published();
+   allow list: if published() && request.query.limit != null && request.query.limit <= 25;
+   allow write: if false;
+  }
+  // Default deny covers canonical songs, votes, aggregates, tokens and rate buckets.
+  match /{document=**} { allow read, write: if false; }
   match /stats/global { allow get: if true; }
   match /playlists/{id} {
    allow get: if true;

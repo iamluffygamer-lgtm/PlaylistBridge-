@@ -454,7 +454,7 @@ const Player = (() => {
     ───────────────────────────────────────────── */
     function injectVideoEmbed(videoId, startTime) {
         const container = $('pb-exp-yt-container');
-        if (!container) return;
+        if (!container || !/^[\w-]{11}$/.test(videoId)) return;
         const t = Math.floor(startTime || 0);
         // Pause hidden audio player — video iframe has its own audio
 if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();

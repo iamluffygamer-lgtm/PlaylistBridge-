@@ -19,10 +19,11 @@ export function identity(t) {
     throw Error("Invalid release metadata");
   const featured =
     t.featured ??
-    (normalizedArtist + " " + normalizedTitle)
-      .match(/\b(?:feat\.?|ft\.?|featuring)\s+([^()[\]]+)/)
-      ?.slice(1) ??
-    [];
+    [normalizedArtist, normalizedTitle].flatMap(
+      (value) =>
+        value.match(/\b(?:feat\.?|ft\.?|featuring)\s+([^()[\]]+)/)?.slice(1) ??
+        [],
+    );
   if (!Array.isArray(featured) || featured.length > 64)
     throw Error("Invalid artist credits");
   const recordingVersion =

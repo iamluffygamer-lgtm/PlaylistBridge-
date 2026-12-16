@@ -15,6 +15,7 @@ export function folderRecord(name) {
 }
 export function migrate(tx) {
   const byName = new Map();
+  let remaining = 4;
   for (const name of [
     "playlists",
     "trash",
@@ -24,7 +25,11 @@ export function migrate(tx) {
     const request = tx.objectStore(name).openCursor();
     request.onsuccess = () => {
       const cursor = request.result;
-      if (!cursor) return;
+      if (!cursor) {
+        if (--remaining === 0)
+          for (const f of byName.values()) tx.objectStore("folders").put(f);
+        return;
+      }
       const row = cursor.value;
       function enrich(t) {
         try {
@@ -45,7 +50,6 @@ export function migrate(tx) {
           }
           row.folderId = f.id;
           if (name === "playlists") f.playlistIds.push(row.id);
-          tx.objectStore("folders").put(f);
         }
         delete row.folder;
       }

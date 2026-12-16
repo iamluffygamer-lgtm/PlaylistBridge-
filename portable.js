@@ -96,7 +96,10 @@ export function pack(
         pin,
         tracks: tracks.map((t) => ({
           ...song(t),
-          id: typeof t.id === "string" && t.id.length === 36 ? t.id : uid(),
+          id:
+            typeof t.id === "string" && /^[a-f0-9-]{36}$/i.test(t.id)
+              ? t.id
+              : uid(),
         })),
       }),
     ),
@@ -302,7 +305,7 @@ export function plan(
       const map = kind === "folders" ? folderMap : remap;
       const original = item[field],
         old = replace ? null : names.get(norm(original));
-      if (old && conflict === "Skip") {
+      if (old && conflict === "Skip" && !matched.has(old.id)) {
         if (kind === "folders" || old.id === item.id) map.set(item.id, old.id);
         continue;
       }

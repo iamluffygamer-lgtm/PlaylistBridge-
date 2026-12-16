@@ -63,3 +63,12 @@ await assert.rejects(search("test", c.signal));
 console.log(
   "PASS identity, classification, consent boundaries, fallback, cache and cancellation",
 );
+const timed = candidates([
+  { name: "slow", timeout: 5, search: () => new Promise(() => {}) },
+  { name: "ok", search: () => [a] },
+]);
+const timer = setTimeout(() => assert.fail("Provider timeout failed"), 500);
+assert.equal((await timed("song", new AbortController().signal)).length, 1);
+clearTimeout(timer);
+assert.deepEqual(associations(list, { contribute: true, private: true }), []);
+console.log("PASS timeout fallback and private session exclusion");

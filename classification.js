@@ -1,6 +1,8 @@
 // Transliterate supported dictionary phrases before matching. Unknown words remain intact.
 const aliases = {
-  "दुख भरे गाने": "dukh bhare gaane",
+  भरे: "bhare",
+  गाने: "gaane",
+  गाणी: "gani",
   दुःख: "dukh",
   दुख: "dukh",
   उदास: "udaas",
@@ -34,8 +36,7 @@ const lexicon = {
   Focus: "focus|coding|programming|lock in|ekagrata",
   Studying: "study|studying|exam|abhyas|padhai",
   Romantic: "romantic|pyaar|pyar|prem|love songs",
-  Nostalgia:
-    "old bollywood|nostalgia|purane gaane|juni gani|juni गाणी|purane गाने",
+  Nostalgia: "old bollywood|nostalgia|purane gaane|juni gani",
   "Late Night": "3 am|3am|late night|raat ko|ratri|midnight",
 };
 export const categories = Object.keys(lexicon);
@@ -45,7 +46,9 @@ const tokens = (s) =>
     .toLowerCase()
     .match(/[\p{L}\p{M}\p{N}]+/gu) || [];
 export function classify(title) {
-  const words = tokens(title).map((w) => aliases[w] || w);
+  const words = tokens(title).map((w) =>
+    Object.hasOwn(aliases, w) ? aliases[w] : w,
+  );
   const labels = [];
   for (const [category, terms] of Object.entries(lexicon)) {
     let confidence = 0;

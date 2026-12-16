@@ -1,0 +1,49 @@
+"""Start a disposable local Firestore emulator. No production URL or SDK configuration."""
+import json, os, subprocess, time, socket
+from pathlib import Path
+from urllib.request import Request, build_opener, ProxyHandler
+from urllib.error import HTTPError
+
+jar = sorted((Path.home()/'.cache/firebase/emulators').glob('cloud-firestore-emulator-*.jar'))[-1]
+with socket.socket() as sock:
+    sock.bind(('127.0.0.1',0))
+    port=sock.getsockname()[1]
+project='demo-playlistbridge'
+base=f'http://127.0.0.1:{port}/v1/projects/{project}/databases/(default)/documents/'
+http=build_opener(ProxyHandler({}))
+def request(path, code, fields=None, seed=False):
+    req=Request(base+path,method='GET' if fields is None else 'PATCH')
+    if seed:
+        req.add_header('Authorization','Bearer owner')
+    if fields is not None:
+        req.add_header('Content-Type','application/json')
+        req.data=json.dumps({'fields':{k:{'stringValue':v} for k,v in fields.items()}}).encode()
+    try:
+        with http.open(req,timeout=5) as res:
+            status=res.status
+    except HTTPError as error:
+        status=error.code
+    assert status==code,(path,status,code)
+
+proc=subprocess.Popen([os.environ.get('JAVA','java'),'-jar',str(jar),'--host','127.0.0.1','--port',str(port),'--project_id',project,'--rules','firestore.proposed.rules'],stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+try:
+    for i in range(100):
+        if proc.poll() is not None: raise RuntimeError('Emulator startup failed. Check Java version and rules.')
+        try:
+            request('playlists/legacy',200,{'title':'Old link'},True)
+            break
+        except OSError:
+            time.sleep(.2)
+    request('playlists/legacy',200)
+    request('playlists/invalid',403,{'title':'Bad'})
+    for visibility,state,code in [('public','active',200),('unlisted','active',403),('public','revoked',403)]:
+        path='sharedCollections/'+visibility+state
+        request(path,200,dict(visibility=visibility,state=state),True)
+        request(path,code)
+    for col in ['sharedCollections','shareManagers','canonicalSongs','contributions','moodScores','songEdges','rateBuckets']:
+        request(col+'/test',403,{'title':'x'})
+        if col!='sharedCollections':request(col+'/test',403)
+    print('PASS Firestore emulator legacy reads, malformed create, visibility, revocation and private collections')
+finally:
+    proc.terminate()
+    proc.wait(timeout=15)
