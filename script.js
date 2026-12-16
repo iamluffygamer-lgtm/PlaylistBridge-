@@ -274,7 +274,7 @@ async function fetchMetadataAndRender(rawQuery) {
         }
     }
 
-    return { info,
+    return { info:{...info,inputLabel:rawQuery},
         title,
         artist,
         image,

@@ -29,7 +29,11 @@ with sync_playwright() as pw:
  assert not read('listeningHistory')[0].get('playlistId')
  click('↓');see('Folders')
  assert read('folders')[0]['playlistIds']==f['playlistIds'][::-1]
- click('Legacy');p.get_by_placeholder('Folder name').fill('Renamed');click('Save folder');click('Renamed')
+ click('Legacy');p.get_by_placeholder('Folder name').fill('Renamed')
+ p.get_by_label('Folder artwork').set_input_files('favicon-32x32.png')
+ click('Save folder');click('Renamed')
+ assert read('folders')[0]['cover'].startswith('data:image/jpeg;base64,')
+ print('PASS custom folder artwork conversion')
  assert read('folders')[0]['id']==f['id']
  with p.expect_download() as download:click('Export folder')
  path=download.value.path()

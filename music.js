@@ -56,6 +56,9 @@ export function track(t) {
     throw Error("Invalid track metadata");
   return {
     ...identity(t),
+    ...(typeof t.inputLabel === "string" && t.inputLabel.length <= 512
+      ? { inputLabel: t.inputLabel }
+      : {}),
     id: uid(),
     title,
     artist,

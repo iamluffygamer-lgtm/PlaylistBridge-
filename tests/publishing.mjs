@@ -47,3 +47,23 @@ assert.equal(await reserve(transaction, digest, 0, 1), true);
 assert.equal(await reserve(transaction, digest, 1, 1), false);
 assert.equal(await reserve(transaction, digest, 60000, 1), true);
 console.log("PASS rate bucket contract with in-memory adapter");
+const { proposal, withdrawalReceipt } =
+  await import("../netlify/lib/contribution-contract.mjs");
+const entries = [c, { ...c, apple: "987" }];
+const draft = { consent: true, version: 1, associations: entries };
+assert.equal(
+  proposal(draft).fingerprint,
+  proposal({ ...draft, associations: [entries[1], c, c] }).fingerprint,
+);
+assert.throws(() => proposal({ ...draft, consent: false }));
+assert.throws(() => proposal({ ...draft, title: "private" }));
+assert.throws(() => proposal({ ...draft, associations: Array(101).fill(c) }));
+const receipt = withdrawalReceipt(draft);
+assert(
+  !JSON.stringify(receipt.serverRecord).includes(
+    receipt.privateReceipt.withdrawalToken,
+  ),
+);
+console.log(
+  "PASS bounded consent contract, order-independent fingerprint and separated withdrawal token",
+);

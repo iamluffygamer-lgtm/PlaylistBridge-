@@ -223,7 +223,10 @@ try {
         meta.trackCount +
         " tracks · " +
         meta.uniqueCount +
-        " unique entries · Duration unavailable",
+        " unique entries · " +
+        (meta.durationMinutes
+          ? "About " + meta.durationMinutes + " minutes"
+          : "Duration unavailable"),
     ),
     el(
       "p",

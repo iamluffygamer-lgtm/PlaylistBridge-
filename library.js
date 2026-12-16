@@ -1613,3 +1613,17 @@ if (location.hash === "#play-share")
       }),
     )
     .catch(() => {});
+
+for (const id of ["shareBtn", "publishBtn"]) {
+  $(id)?.addEventListener(
+    "click",
+    (e) => {
+      if (window.firebaseDb) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      $("saveLocal").click();
+      notice("Save locally first, then choose Share playlist.");
+    },
+    true,
+  );
+}

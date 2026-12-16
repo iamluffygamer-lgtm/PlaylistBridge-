@@ -87,13 +87,13 @@ const Player = (() => {
     // Called by YouTube's API once it's ready
     window.onYouTubeIframeAPIReady = function () {
         ytPlayer = new YT.Player('pb-yt-iframe', {
-            height: '1',
-            width: '1',
+            height: '202',
+            width: '360',
             playerVars: {
                 autoplay: 1,
-                controls: 0,
+                controls: 1,
                 playsinline: 1,
-                modestbranding: 1,
+                origin: location.origin,
                 rel: 0,
                 fs: 0,
             },
@@ -116,7 +116,7 @@ const Player = (() => {
     }
 
     function onYTReady() {
-        // YT.Player already exists, just recreate in the hidden iframe div
+        // YT.Player already exists, just recreate in the visible player mount
         window.onYouTubeIframeAPIReady();
     }
 
@@ -140,7 +140,11 @@ const Player = (() => {
         session.seconds+=delta;session.position=pos;session.length=ytPlayer.getDuration()||0
         if(old<1||Math.floor(old/10)!==Math.floor(session.seconds/10))flushListen(false)
     },1000)
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) ytPlayer?.pauseVideo?.();
+    });
     function onStateChange(e) {
+        if(document.hidden && e.data===YT.PlayerState.PLAYING){ ytPlayer?.pauseVideo?.(); return; }
         const S = YT.PlayerState;
         lastPosition=null;
         if(e.data===S.ENDED)finishListen(false);
@@ -195,13 +199,14 @@ const Player = (() => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ query }),
             });
+            if(res.status===503) return "unavailable";
             const data = await res.json();
             if (/^[\w-]{11}$/.test(data.videoId||'')) {
                 cache[query] = data.videoId;
                 return data.videoId;
             }
         } catch (err) {
-            console.warn('ytsearch failed for:', query, err);
+            console.warn('Video search unavailable');
         } finally {
             setTrackLoading(false);
         }
@@ -228,6 +233,12 @@ const Player = (() => {
         if (!videoId) {
             videoId = await getVideoId(track.query);
             if(playlist[index]!==track||currentIndex!==index)return;
+            if (videoId==="unavailable") {
+                stopPlayer();
+                const message=document.getElementById("localStatus");
+                if(message)message.textContent="Video lookup unavailable. Open the track on YouTube instead.";
+                return;
+            }
             if (!videoId) {
                 playlist[index].status = 'error';
                 renderQueue();
@@ -238,16 +249,11 @@ const Player = (() => {
             playlist[index].status  = 'loaded';
         }
 
-        // Load into the hidden YT player (audio source)
+        if(document.hidden||!/^[\w-]{11}$/.test(videoId))return;
         if (isReady && ytPlayer && ytPlayer.loadVideoById) {
             activeTrack=track;
             ytPlayer.loadVideoById(videoId,track.start||0);
             track.start=0;
-        }
-
-        // If expanded in video mode, refresh the iframe embed
-        if (isExpanded && isVideoMode) {
-            injectVideoEmbed(videoId, 0);
         }
 
         // Prefetch next
@@ -452,48 +458,8 @@ const Player = (() => {
     /* ─────────────────────────────────────────────
        VIDEO / AUDIO MODE
     ───────────────────────────────────────────── */
-    function injectVideoEmbed(videoId, startTime) {
-        const container = $('pb-exp-yt-container');
-        if (!container || !/^[\w-]{11}$/.test(videoId)) return;
-        const t = Math.floor(startTime || 0);
-        // Pause hidden audio player — video iframe has its own audio
-if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
-        container.innerHTML =
-            `<iframe
-                src="https://www.youtube.com/embed/${videoId}?autoplay=1&start=${t}&controls=1&modestbranding=1&rel=0&playsinline=1&mute=1"
-                allow="autoplay; encrypted-media"
-                allowfullscreen
-                style="width:100%;height:100%;border:none;border-radius:0;">
-            </iframe>`;
-    }
-
-    function clearVideoEmbed() {
-        const container = $('pb-exp-yt-container');
-        if (container) container.innerHTML = '';
-    }
-// Resume hidden audio player
-if (ytPlayer && ytPlayer.playVideo) ytPlayer.playVideo();
     function updateExpandedView() {
-        const videoWrap = $('pb-exp-video');
-        const artWrap   = $('pb-exp-art-wrap');
-        if (!videoWrap || !artWrap) return;
-
-        if (isVideoMode) {
-            videoWrap.style.display = 'block';
-            artWrap.style.display   = 'none';
-            // Inject embed for current track
-            const track = playlist[currentIndex];
-            if (track && track.videoId) {
-                let startTime = 0;
-                try { startTime = ytPlayer?.getCurrentTime?.() || 0; } catch (_) {}
-                injectVideoEmbed(track.videoId, startTime);
-            }
-        } else {
-            videoWrap.style.display = 'none';
-            artWrap.style.display   = 'flex';
-            clearVideoEmbed();
-        }
-
+        document.body.classList.toggle("large-video",isExpanded && isVideoMode);
         // Toggle pill buttons
         if (btnAudio()) {
             btnAudio().classList.toggle('pb-mode-active', !isVideoMode);
@@ -571,8 +537,7 @@ if (ytPlayer && ytPlayer.playVideo) ytPlayer.playVideo();
         exp.classList.remove('pb-expanded-open');
         exp.setAttribute('aria-hidden', 'true');
         document.body.style.overflow = '';
-        // Clear video on collapse (audio player in hidden iframe continues)
-        clearVideoEmbed();
+        document.body.classList.remove("large-video");
     }
 
 
@@ -699,7 +664,7 @@ if (ytPlayer && ytPlayer.playVideo) ytPlayer.playVideo();
         finishListen(false);
         stopPlayer();
         collapse();
-        clearVideoEmbed();
+
 
         const b = bar();
         if (b) b.style.display = 'none';
@@ -715,10 +680,10 @@ if (ytPlayer && ytPlayer.playVideo) ytPlayer.playVideo();
         isShuffle    = false;
         isVideoMode  = false;
 
-        // Clear hidden iframe content
+        // Reset the visible iframe mount
         const iframe = $('pb-yt-iframe');
         if (iframe) iframe.innerHTML = '';
-        else {const mount=document.createElement('div');mount.id='pb-yt-iframe';mount.style.cssText='position:fixed;left:-9999px;top:-9999px';document.body.append(mount)}
+        else {const mount=document.createElement('div');mount.id='pb-yt-iframe';document.body.append(mount)}
     }
 
 

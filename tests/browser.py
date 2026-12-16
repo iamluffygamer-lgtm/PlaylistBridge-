@@ -38,6 +38,11 @@ with sync_playwright() as pw:
   assert p.eval_on_selector('#library','e=>e.scrollWidth<=e.clientWidth')
   print('PASS convert, zero public writes, Spotify, like, save, cover, order, undo/redo, mobile editor')
   p.reload();click('My Library');click('Test mix');click('Smart Extend');see('Add all 5');click('Add all 5');see('8 tracks · 24 min known')
+  click('Smart Shuffle');see('Play shuffled mix')
+  p.evaluate("()=>{window.testInit=Player.init;Player.init=queue=>window.shuffled=queue.length}")
+  click('Play shuffled mix');assert p.evaluate("shuffled")>8
+  p.evaluate("()=>{Player.init=window.testInit}")
+  print('PASS Smart Shuffle interaction and mixed queue')
   click('Privacy & storage')
   with p.expect_download() as d:click('Full backup')
   path=d.value.path();data=json.loads(path.read_text());assert len(data['likes'])==1 and len(data['playlists'][0]['tracks'])==8

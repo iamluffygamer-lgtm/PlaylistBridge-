@@ -27,3 +27,23 @@ try {
 for(let i=0;i<91;i++)guard(event)
 assert.equal(guard(event).statusCode,429)
 console.log('PASS method, body size, metadata query, link input, OG escaping, legacy redirect and rate guard')
+const {handler:youtube}=await import("../netlify/functions/ytsearch.js")
+const video={httpMethod:"POST",headers:{"x-nf-client-connection-ip":"video-test"},body:JSON.stringify({query:"Synthetic"})}
+const previous=process.env.YOUTUBE_API_KEY
+try{
+ delete process.env.YOUTUBE_API_KEY
+ assert.equal((await youtube(video)).statusCode,503)
+ process.env.YOUTUBE_API_KEY="fixture"
+ globalThis.fetch=async url=>{
+ const u=new URL(url)
+ assert.equal(u.hostname,"www.googleapis.com")
+ assert.equal(u.searchParams.get("videoEmbeddable"),"true")
+ return Response.json({items:[{id:{videoId:"12345678901"}}]})
+ }
+ assert.equal(JSON.parse((await youtube(video)).body).videoId,"12345678901")
+}finally{
+ globalThis.fetch=orig
+ if(previous===undefined)delete process.env.YOUTUBE_API_KEY
+ else process.env.YOUTUBE_API_KEY=previous
+}
+console.log("PASS video search missing key and simulated official lookup")

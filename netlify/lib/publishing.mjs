@@ -23,9 +23,12 @@ function label(s, n) {
   return s.trim();
 }
 export function publication(input) {
-  const optional = ["publicDescription", "cover", "category"].filter((k) =>
-    Object.hasOwn(input, k),
-  );
+  const optional = [
+    "publicDescription",
+    "cover",
+    "category",
+    "durationMinutes",
+  ].filter((k) => Object.hasOwn(input, k));
   shape(input, ["kind", "visibility", "name", "playlists", ...optional]);
   const { publicDescription = "", cover = "Auto", category = "" } = input;
   check(
@@ -36,6 +39,13 @@ export function publication(input) {
   check(
     ["Auto", "Iris", "Lagoon", "Ember"].includes(cover) &&
       (!category ? category === "" : categories.includes(category)),
+  );
+  const durationMinutes = input.durationMinutes ?? null;
+  check(
+    durationMinutes === null ||
+      (Number.isSafeInteger(durationMinutes) &&
+        durationMinutes > 0 &&
+        durationMinutes <= 36000000),
   );
   const { kind, visibility, playlists } = input;
   check(
@@ -51,6 +61,7 @@ export function publication(input) {
     visibility,
     name: label(input.name, 200),
     publicDescription,
+    durationMinutes,
     cover,
     category,
     playlists: playlists.map((p) => {

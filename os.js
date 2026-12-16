@@ -9,8 +9,6 @@
  *   ✅ Hardware media keys  — keyboard/headphone/Bluetooth buttons
  *   ✅ Notification badge   — shows current track number
  *   ✅ PWA display stability — handles visibilitychange, focus, audio interruptions
- *   ✅ Background tab keep-alive — prevents browser from throttling
- *   ✅ iOS PWA quirks         — silent audio trick to keep session alive
  *   ✅ Screen Wake Lock        — optional: prevents screen sleeping during playback
  *
  * Strategy: DOM observation only.
@@ -31,9 +29,6 @@
         defaultArtwork: '/android-chrome-512x512.png',
         // How often (ms) to sync position to Media Session for seek UI
         seekSyncInterval: 1000,
-        // iOS silent audio frequency (Hz) — inaudible, keeps audio session alive
-        iOSSilentHz: 440,
-        iOSSilentVolume: 0.001,
         debug: false,
     };
 
@@ -77,9 +72,6 @@
 
     let seekTimer    = null;
     let wakeLock     = null;
-    let iOSAudioCtx  = null;
-    let iOSGainNode  = null;
-    let iOSOscNode   = null;
 
     /* ═══════════════════════════════════════════════════════════
        MEDIA SESSION API
@@ -281,7 +273,6 @@
             // Player not active — release resources
             stopSeekSync();
             releaseWakeLock();
-            stopIOSAudio();
             return;
         }
 
@@ -292,11 +283,9 @@
         if (state.isPlaying) {
             startSeekSync();
             requestWakeLock();
-            startIOSAudio();
         } else {
             stopSeekSync();
             releaseWakeLock();
-            stopIOSAudio();
         }
 
         if (trackChanged && state.isPlaying) {
@@ -385,58 +374,6 @@
             updateMediaSession();
         }
     });
-
-    /* ═══════════════════════════════════════════════════════════
-       iOS PWA AUDIO SESSION TRICK
-       iOS aggressively suspends web audio when the tab is not
-       in focus. A near-silent oscillator keeps the audio session
-       alive so the YT iframe audio continues in background.
-    ═══════════════════════════════════════════════════════════ */
-    function isIOS() {
-        return /iPad|iPhone|iPod/.test(navigator.userAgent)
-            || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    }
-
-    function startIOSAudio() {
-        if (!isIOS()) return;
-        if (iOSAudioCtx && iOSAudioCtx.state === 'running') return;
-
-        try {
-            iOSAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            iOSGainNode = iOSAudioCtx.createGain();
-            iOSGainNode.gain.value = CFG.iOSSilentVolume; // nearly inaudible
-            iOSOscNode = iOSAudioCtx.createOscillator();
-            iOSOscNode.frequency.value = CFG.iOSSilentHz;
-            iOSOscNode.connect(iOSGainNode);
-            iOSGainNode.connect(iOSAudioCtx.destination);
-            iOSOscNode.start();
-            log('iOS audio session started');
-        } catch (e) {
-            log('iOS audio ctx failed:', e);
-        }
-    }
-
-    function stopIOSAudio() {
-        if (!iOSAudioCtx) return;
-        try {
-            iOSOscNode?.stop();
-            iOSAudioCtx?.close();
-        } catch (_) {}
-        iOSAudioCtx = null;
-        iOSGainNode = null;
-        iOSOscNode  = null;
-        log('iOS audio session stopped');
-    }
-
-    /* Resume audio context on user interaction (iOS requires this) */
-    function resumeIOSAudio() {
-        if (iOSAudioCtx && iOSAudioCtx.state === 'suspended') {
-            iOSAudioCtx.resume().catch(() => {});
-        }
-    }
-
-    document.addEventListener('touchstart', resumeIOSAudio, { passive: true });
-    document.addEventListener('click', resumeIOSAudio, { passive: true });
 
     /* ═══════════════════════════════════════════════════════════
        PWA STABILITY — handle interruptions & background throttling

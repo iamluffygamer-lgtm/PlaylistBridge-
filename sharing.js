@@ -10,7 +10,11 @@ import {
 import { categories } from "./classification.js";
 import { colors, saveFile } from "./portable.js";
 const store = "shareKeys";
-const keep = (record) => write([[store, record]]);
+async function keep(record) {
+  const next = { ...record, rev: uid() };
+  await write([[store, next]], [[store, record.id, record.rev]]);
+  record.rev = next.rev;
+}
 const verify = (record) =>
   api("share/" + record.id + "/verify", {
     method: "POST",
@@ -21,7 +25,13 @@ function snapshot(lists) {
   return lists.map((p) => ({
     name: p.title,
     cover: palette(p.cover),
-    songs: p.tracks.map((t) => [t.artist, t.title].filter(Boolean).join(" - ")),
+    songs: p.tracks.map(
+      (t) =>
+        t.inputLabel ||
+        (t.apple || t.image || t.videoId || t.provenance === "apple"
+          ? ""
+          : [t.artist, t.title].filter(Boolean).join(" - ")),
+    ),
   }));
 }
 async function sources(source) {
@@ -81,6 +91,7 @@ export async function restoreKeys(file) {
       const prior = await get(store, id);
       await keep({
         ...prior,
+        next: null,
         id,
         token,
         meta,
@@ -182,25 +193,64 @@ export function sharing({
       [["", "No category"], ...categories],
       old?.category || "",
     );
+    const duration = field(
+      "Estimated minutes (optional)",
+      old?.durationMinutes || "",
+      "number",
+    );
+    duration.min = 1;
     const count = parts.reduce((n, p) => n + p.songs.length, 0);
     const art = el("div");
     cover.onchange = () =>
       art.replaceChildren(artwork({ cover: cover.value, tracks: [] }));
     cover.onchange();
     const preview = node("div", "stack");
-    for (const p of parts)
-      preview.append(
-        el(
-          "details",
-          el("summary", p.name + " · " + p.songs.length + " tracks"),
-          ...p.songs.map(txt),
+    const missing = [];
+    for (const [i, p] of parts.entries()) {
+      const details = el(
+        "details",
+        el("summary", p.name + " · " + p.songs.length + " tracks"),
+      );
+      for (const [j, song] of p.songs.entries()) {
+        if (song) details.append(txt(song));
+        else {
+          const input = field(
+            "Your label for track " + (j + 1),
+            "",
+            "text",
+            512,
+          );
+          missing.push(() => (p.songs[j] = input.value.trim()));
+          details.open = true;
+          details.append(
+            txt("Local reference only · " + local.lists[i].tracks[j].title),
+            input,
+          );
+        }
+      }
+      preview.append(details);
+    }
+    if (missing.length)
+      preview.prepend(
+        txt(
+          "Provider-only tracks need your own shareable labels. Reference text stays local.",
         ),
       );
     const submit = btn(
       record ? "Update shared collection" : "Publish snapshot",
       async () => {
         if (visibility.value === "private") return library();
+        if (missing.some((fill) => !fill()))
+          throw Error("Supply your own text for the highlighted tracks.");
+        if (parts.some((p) => p.songs.some((s) => !s.trim() || s.length > 512)))
+          throw Error("Track text must contain 1–512 characters.");
+        if (
+          duration.value &&
+          (!Number.isInteger(+duration.value) || +duration.value < 1)
+        )
+          throw Error("Enter whole minutes.");
         const payload = {
+          durationMinutes: duration.value ? Number(duration.value) : null,
           kind,
           visibility: visibility.value,
           name: name.value.trim(),
@@ -261,7 +311,7 @@ export function sharing({
     body.append(
       row(art, name, cover),
       desc,
-      row(visibility, category),
+      row(visibility, category, duration),
       txt(
         "Private stays on this device. Anyone with an unlisted link can open it. Public shares can appear in Community and search.",
       ),
@@ -311,10 +361,16 @@ export function sharing({
     if (!validId(result.id) || result.state !== "active")
       throw Error("Publication not confirmed");
     const { payload, key, ...record } = pending;
-    await write([
-      [store, pending.id],
-      [store, { ...record, ...result }],
-    ]);
+    await write(
+      [
+        [store, pending.id],
+        [store, { ...record, ...result, rev: uid() }],
+      ],
+      [
+        [store, pending.id, pending.rev],
+        [store, result.id, undefined],
+      ],
+    );
   }
   async function mine() {
     const body = screen(
@@ -368,7 +424,10 @@ export function sharing({
                 "A snapshot may exist. Forgetting this key can permanently lose control. Continue?",
               )
             ) {
-              await write([[store, record.id]]);
+              await write(
+                [[store, record.id]],
+                [[store, record.id, record.rev]],
+              );
               await mine();
             }
           }),
@@ -394,7 +453,7 @@ export function sharing({
           state: meta.state,
           next: null,
         };
-        await write([[store, record]], [[store, record.id, record.rev]]);
+        await keep(record);
       } catch (e) {
         box.replaceChildren(
           heading(record.meta?.name || "Shared collection"),
@@ -415,7 +474,10 @@ export function sharing({
         )
           return;
         const next = action === "rotate-token" ? secret() : null;
-        if (next) await keep({ ...record, next });
+        if (next) {
+          record.next = next;
+          await keep(record);
+        }
         const result = await api(
           "share/" + record.id + (action ? "/" + action : ""),
           {
@@ -425,7 +487,8 @@ export function sharing({
             next,
           },
         );
-        if (!action) await write([[store, record.id]]);
+        if (!action)
+          await write([[store, record.id]], [[store, record.id, record.rev]]);
         else
           await keep({
             ...record,
