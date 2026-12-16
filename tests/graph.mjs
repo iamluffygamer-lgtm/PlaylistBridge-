@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { refreshGraph, graphRead } from "../netlify/lib/graph.mjs";
+import {
+  refreshGraph,
+  graphRead,
+  inspectGraph,
+} from "../netlify/lib/graph.mjs";
 import { handler } from "../netlify/functions/cloud.mjs";
 export async function testGraph({
   db,
@@ -18,7 +22,11 @@ export async function testGraph({
     const r = await handler({
       path: "/api/" + op,
       httpMethod: post ? "POST" : "GET",
-      headers: { origin: cfg.origin, "content-type": "application/json" },
+      headers: {
+        "x-nf-client-connection-ip": "graph-api-test",
+        origin: cfg.origin,
+        "content-type": "application/json",
+      },
       queryStringParameters: post ? {} : q,
       body: post ? JSON.stringify(q) : "",
     });
@@ -34,11 +42,19 @@ export async function testGraph({
     "GEMS",
   ])
     process.env["PB_GRAPH_" + k] = "true";
+  const unused = key();
+  const abandoned = (
+    await call("contribute", payload([700, 701, 702]), unused)
+  )[1];
+  assert.equal((await call("withdraw", { id: abandoned.id }, unused))[0], 200);
   const token = key(),
-    data = payload([500, 501, 502]);
+    data = payload([500, 501, 502, 602]);
   const [, receipt] = await call("contribute", data, token);
   for (const n of [503, 504])
-    assert.equal((await call("contribute", payload([500, 501, n])))[0], 201);
+    assert.equal(
+      (await call("contribute", payload([500, 501, n, n + 100])))[0],
+      201,
+    );
   assert.equal((await call("contribute", data, token))[0], 200);
   await drain(db);
   await assert.rejects(
@@ -51,7 +67,9 @@ export async function testGraph({
     await assert.rejects(refreshGraph(db), /Busy/);
   });
   assert.equal((await refreshGraph(db)).changed, 0);
+  const queryStart = performance.now();
   const result = await read("graph/similar", { id: a, category: "sad" });
+  console.log("Graph similar ms", performance.now() - queryStart);
   assert.equal(result[0], 200);
   assert.equal(result[1].rows[0].id, b);
   assert.equal(result[1].rows[0].count, 3);
@@ -66,10 +84,12 @@ export async function testGraph({
     (await read("recommendations/extend", { ids: [a] }, true))[1].rows.length,
     1,
   );
+  const journeyStart = performance.now();
   assert.deepEqual(
     (await read("graph/journey", { ids: [a, b] }, true))[1].path,
     [a, b],
   );
+  console.log("Graph journey ms", performance.now() - journeyStart);
   assert.equal((await graphRead(db, [id(900)])).state, "unknown");
   assert.equal((await graphRead(db, [a], { confidence: 0.99 })).rows.length, 0);
   assert.equal(
@@ -92,7 +112,33 @@ export async function testGraph({
     "PASS graph job recovery, concurrent lease, replay, filters, artist, journey, API, raced withdrawal correction ms",
     performance.now() - start,
   );
-  assert.equal((await call("contribute", payload([500, 501, 505])))[0], 201);
+  assert.equal(
+    (await call("contribute", payload([500, 501, 505, 605])))[0],
+    201,
+  );
   await drain(db);
   await refreshGraph(db);
+  process.env.PB_GRAPH_DIAGNOSTICS = "true";
+  assert.equal((await inspectGraph(db, true)).validated, true);
+  assert.equal((await read("graph/journey", { ids: [a, a] }, true))[0], 400);
+  assert.equal(
+    (await read("graph/similar", { id: a, gems: "1" }))[1].rows.length,
+    0,
+  );
+  const budget = db.doc(
+    "cloudBudget/graph-reads-" +
+      Math.floor(Date.now() / 86400000) +
+      "-" +
+      parseInt(a[0], 16),
+  );
+  await budget.set({ reads: 12500 });
+  assert.equal((await read("graph/similar", { id: a }))[0], 429);
+  await budget.delete();
+  const cap = db.doc("cloudBudget/graph-" + Math.floor(Date.now() / 86400000));
+  const before = (await cap.get()).data();
+  await cap.set({ attempts: 24 });
+  await assert.rejects(refreshGraph(db), /budget exceeded/);
+  await cap.set(before);
+  for (let i = 0; i < 46; i++) await read("graph/status", {});
+  assert.equal((await read("graph/status", {}))[0], 429);
 }

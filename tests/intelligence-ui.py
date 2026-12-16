@@ -51,6 +51,22 @@ try:
         see("No supported connections · insufficient")
         assert not errors,errors
         print("PASS mobile graph search, expansion, journey and confidence filter")
+        p.get_by_label("Graph confidence").select_option("0")
+        see("Expand Demo 500")
+        p.get_by_label("Destination playlist",exact=True).select_option(index=1)
+        click("Add");see("▶ Demo 500")
+        queries=[]
+        p.on("request",lambda r:queries.append(r.post_data_json) if r.url.endswith("/recommendations/extend") else None)
+        for mode in ["Playlist Radio","Smart Extend","Smart Shuffle","Radio"]:
+            click("My Library");click("Sad private words")
+            if mode=="Radio":
+                p.locator("article.song").filter(has_text="Demo 500").get_by_role("button",name="Radio",exact=True).click()
+            else:click(mode)
+            click("Similar Songs");see("▶ Demo 501")
+            assert 1<=len(queries[-1]["ids"])<=4
+            assert set(queries[-1])=={"ids","confidence","limit"}
+        assert not errors,errors
+        print("PASS graph result added locally, bounded private payload, both radios, Smart Extend and Smart Shuffle")
         b.close()
 finally:
     server.terminate()

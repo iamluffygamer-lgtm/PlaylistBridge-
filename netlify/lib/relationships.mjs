@@ -20,12 +20,29 @@ export function build(rows, now, { minimum = 3, prior = 5, top = 50 } = {}) {
   const nodes = new Map(),
     edges = new Map(),
     lists = new Map(),
-    seen = new Set();
+    seen = new Set(),
+    variants = new Set();
   let processed = 0;
-  for (const { ids, time, labels } of rows) {
+  for (const { ids, time, labels } of [...rows].sort(
+    (a, b) => a.time - b.time || (a.id || "").localeCompare(b.id || ""),
+  )) {
     const unique = [...new Set(ids)].sort(),
       key = JSON.stringify(unique);
     if (seen.has(key) || !unique.length) continue;
+    if (unique.length > 24) throw Error("Observation too large");
+    // The ingestion locks cover larger sets. Also suppress one-track variations of short playlists.
+    const signatures =
+      unique.length < 3
+        ? []
+        : unique.map((_, i) =>
+            JSON.stringify(unique.filter((_, j) => j !== i)),
+          );
+    if (
+      variants.has(key) ||
+      signatures.some((k) => seen.has(k) || variants.has(k))
+    )
+      continue;
+    for (const signature of signatures) variants.add(signature);
     seen.add(key);
     const weight =
       2 ** (-Math.max(0, now - time) / (14 * day)) /
@@ -72,6 +89,9 @@ export function build(rows, now, { minimum = 3, prior = 5, top = 50 } = {}) {
         id,
         count,
         recent,
+        source: "eligible-community-sets",
+        weightedEvidence: mass,
+        appearances: nodes.get(from).count,
         strength,
         confidence,
         categories,
@@ -85,5 +105,14 @@ export function build(rows, now, { minimum = 3, prior = 5, top = 50 } = {}) {
     list.sort((x, y) => y.score - x.score || x.id.localeCompare(y.id));
     list.splice(top);
   }
-  return { lists, processed, observations: seen.size };
+  const counts = [...nodes.values()]
+    .map((n) => n.count)
+    .filter((n) => n >= minimum)
+    .sort((a, b) => a - b);
+  return {
+    lists,
+    processed,
+    observations: seen.size,
+    median: counts[Math.floor(counts.length / 2)] || 0,
+  };
 }

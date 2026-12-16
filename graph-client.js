@@ -119,6 +119,7 @@ export function combine(data, options, profile, known, w = weights) {
       title: e.title,
       artist: e.artist,
       recordingVersion: e.version,
+      featured: e.featured || [],
       language: e.language || "",
       provenance: "community",
     });
@@ -146,7 +147,8 @@ export function sequence(input, groups = [], profile) {
       .filter((g) => g.seed)
       .map((g) => [key(g.seed), new Set(g.rows.map(key))]),
   );
-  const remaining = input.slice(),
+  let cursor = 16;
+  const remaining = input.slice(0, cursor),
     out = [];
   // Bound the greedy transition window even on very large playlists.
   while (remaining.length) {
@@ -166,6 +168,7 @@ export function sequence(input, groups = [], profile) {
       }
     }
     out.push(remaining.splice(best, 1)[0]);
+    if (cursor < input.length) remaining.push(input[cursor++]);
   }
   return out;
 }

@@ -1,4 +1,4 @@
-import { refreshGraph, flag } from "../netlify/lib/graph.mjs";
+import { refreshGraph, inspectGraph } from "../netlify/lib/graph.mjs";
 import { configuration, database } from "../netlify/lib/environment.mjs";
 import { enabled, day } from "../netlify/lib/intelligence.mjs";
 import { drain, rebuild } from "../netlify/lib/aggregate.mjs";
@@ -46,12 +46,9 @@ try {
     graph: () => refreshGraph(db),
     "graph-retry": () => refreshGraph(db),
     "graph-rebuild": () => refreshGraph(db, true),
-    "graph-status": async () => {
-      if (!flag("DIAGNOSTICS")) throw Error("Disabled");
-      return (
-        (await db.doc("graphSnapshots/current").get()).data()?.stats || null
-      );
-    },
+    "graph-status": () => inspectGraph(db),
+    "graph-validate": () => inspectGraph(db, true),
+    "graph-cost": () => inspectGraph(db),
     drain: () => drain(db),
     retry: () => drain(db, 30, true),
     rebuild: () => rebuild(db),
@@ -59,7 +56,7 @@ try {
     diagnostics,
   };
   if (!Object.hasOwn(operations, action))
-    throw Error("Use drain, retry, rebuild, rank or diagnostics");
+    throw Error("Use " + Object.keys(operations).join(", "));
   console.log(JSON.stringify(await operations[action]()));
 } finally {
   await db.terminate();

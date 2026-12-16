@@ -125,6 +125,7 @@ export function explorer({
         title: e.title,
         artist: e.artist,
         recordingVersion: e.version,
+        featured: e.featured || [],
         provenance: "community",
       });
       panel.append(

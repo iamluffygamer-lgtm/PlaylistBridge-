@@ -87,6 +87,7 @@ export async function refreshGraph(db, force = false, hook = () => {}) {
             title: s.title,
             artist: s.artist,
             artistId: s.artistId,
+            featured: s.featured || [],
             version: s.version,
             language:
               s.status === "verified" && s.languageVerified ? s.language : null,
@@ -158,6 +159,7 @@ export async function refreshGraph(db, force = false, hook = () => {}) {
       t.set(snap, {
         version,
         index,
+        medians: { s: sg.median, a: ag.median },
         fence,
         generated: now,
         validUntil: Math.min(now + day, ...eligible.map((r) => r.deadline)),
@@ -209,7 +211,10 @@ export async function graphRead(
         const all = (doc?.rows || []).filter(
           (e) =>
             e.confidence >= confidence &&
-            (!gems || e.popularity <= Math.max(5, e.count * 2)),
+            (!gems ||
+              (e.popularity < s.medians[k[0]] &&
+                e.confidence >= 0.35 &&
+                e.strength >= 0.25)),
         );
         const matches = category
           ? all.filter((e) => e.categories.includes(category))
@@ -340,6 +345,13 @@ export async function graphAPI({
     )
   )
     return reply(400, "INVALID");
+  for (const k of ["limit", "confidence"])
+    if (
+      q[k] !== undefined &&
+      (!["string", "number"].includes(typeof q[k]) ||
+        !/^([0-9]{1,2})([.][0-9]{1,6})?$/.test(String(q[k])))
+    )
+      return reply(400, "INVALID");
   const ids = post ? q.ids : [q.id],
     limit = Number(q.limit ?? 25),
     confidence = Number(q.confidence ?? 0);
@@ -358,6 +370,21 @@ export async function graphAPI({
     (q.gems !== undefined && (!flag("GEMS") || q.gems !== "1"))
   )
     return reply(400, "INVALID");
+  // Reserve an upper bound on graph document reads before any traversal.
+  const charge = op === "journey" ? 18 : 6 + ids.length;
+  const budget = db.doc(
+    "cloudBudget/graph-reads-" +
+      Math.floor(Date.now() / day) +
+      "-" +
+      parseInt(ids[0][0], 16),
+  );
+  const reserved = await db.runTransaction(async (t) => {
+    const used = (await t.get(budget)).data()?.reads || 0;
+    if (used + charge > 12500) return false;
+    t.set(budget, { reads: used + charge });
+    return true;
+  });
+  if (!reserved) return reply(429, "GRAPH_BUDGET");
   return reply(
     200,
     await graphRead(db, ids, {
@@ -369,4 +396,53 @@ export async function graphAPI({
       gems: !!q.gems,
     }),
   );
+}
+
+// Offline operator checks inspect only the current published manifest.
+export async function inspectGraph(db, validate = false) {
+  if (!flag("DIAGNOSTICS")) throw Error("Graph diagnostics disabled");
+  const state = await db.getAll(...refs(db));
+  const snapshot = state[0].data();
+  if (!snapshot) return { state: "empty" };
+  const entries = Object.entries(snapshot.index);
+  const stale =
+    snapshot.fence !== stamp(state) ||
+    snapshot.validUntil <= Date.now() ||
+    state[1].data()?.rebuilding === true;
+  if (validate) {
+    if (stale) throw Error("Stale snapshot");
+    for (let i = 0; i < entries.length; i += 50) {
+      const batch = entries.slice(i, i + 50);
+      const docs = await db.getAll(
+        ...batch.map(([k, h]) => db.doc(path(k, h))),
+      );
+      for (const [j, d] of docs.entries()) {
+        const data = d.data(),
+          id = batch[j][0].slice(1);
+        if (
+          !data ||
+          invalidSeed(data, id) ||
+          data.rows.length > 50 ||
+          new Set(data.rows.map((e) => e.id)).size !== data.rows.length ||
+          data.rows.some(
+            (e, n) =>
+              e.id === id ||
+              e.count < 3 ||
+              !(e.confidence > 0 && e.confidence <= 1) ||
+              !(e.strength > 0 && e.strength <= 1.00000001) ||
+              (n && e.score > data.rows[n - 1].score),
+          )
+        )
+          throw Error("Invalid neighborhood " + id);
+      }
+    }
+  }
+  return {
+    state: stale ? "stale" : "ready",
+    validated: validate,
+    ...snapshot.stats,
+    neighborhoods: entries.length,
+    checkpointBatches: Math.ceil(entries.length / 50),
+    maxQueryDocumentReads: 18,
+  };
 }
