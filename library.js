@@ -1,3 +1,9 @@
+import {
+  intelligenceUI,
+  afterMusicEdit,
+  pauseContributions,
+  cancelContributions,
+} from "./intelligence-client.js";
 import { sharing } from "./sharing.js";
 import { visibleTracks } from "./editor.js";
 import { reconcile, folderRecord } from "./folders.js";
@@ -240,6 +246,7 @@ function version(p) {
 }
 async function save(p, ops = []) {
   await commit([...ops, [P, version(p)]], [[P, p.id, p.rev]]);
+  edited(find(p.id));
   edit(find(p.id));
 }
 function form(p = create(""), add = false) {
@@ -361,6 +368,33 @@ const { mine, publish } = sharing({
   library,
   safe,
 });
+const intel = intelligenceUI({
+  view,
+  btn,
+  txt,
+  field,
+  select,
+  row,
+  heading,
+  node,
+  label,
+  notice,
+  safe,
+  targets,
+  find,
+  append,
+  form,
+  create,
+  play,
+  songRow,
+  state: () => ({ prefs, lists, likes, historyRows, signal: abort.signal }),
+});
+function edited(p) {
+  if (prefs.contribute && prefs.notice === 2 && !prefs.private)
+    afterMusicEdit(p).catch(() =>
+      notice("Music saved. Check Contributions for status.", true),
+    );
+}
 function library() {
   const selected = new Set(),
     grid = node("div", prefs.list ? "stack" : "collection"),
@@ -668,6 +702,7 @@ function edit(p, isLikes = false, keep = false) {
       [[P, version({ ...p, tracks })], ...extra],
       [[P, p.id, p.rev], ...guards],
     );
+    edited(find(p.id));
     if (mode === "undo") {
       undo.pop();
       redo.push(ts);
@@ -773,6 +808,7 @@ function edit(p, isLikes = false, keep = false) {
         btn("+ Search", () => lookup("", (x) => append(p, [x]))),
         btn("Edit details", () => form(p)),
         btn("Share playlist", () => publish("playlist", [p])),
+        btn("Contribute", () => intel.preview(p)),
         btn("Duplicate", () =>
           form({
             ...p,
@@ -928,6 +964,7 @@ async function discover(
     ),
     row(
       btn("For You", () => discover()),
+      btn("Community discovery", intel.discover),
       btn("Discover Daily", () => again("Discover Daily")),
       btn("Similar Artists", () => again("Similar Artists")),
       btn("Surprise Me", () => again("Surprise Me")),
@@ -1067,6 +1104,7 @@ async function discover(
           [S, "prefs", prefs.rev],
         ],
       );
+    edited(find(p.id));
     edit(find(p.id));
   }
   body.append(
@@ -1441,12 +1479,26 @@ async function privacy() {
         }),
     ),
   );
+  body.append(btn("Contributions", intel.contributions));
   for (const [k, s] of switches) {
-    const c = field(s, !!prefs[k], "checkbox");
+    const c = field(
+      s,
+      !!prefs[k] && (k !== "contribute" || prefs.notice === 2),
+      "checkbox",
+    );
     c.onchange = safe(async () => {
       window.stopLogging?.();
       try {
-        await settings({ [k]: c.checked });
+        if (
+          (k === "contribute" && !c.checked) ||
+          (k === "private" && c.checked)
+        )
+          cancelContributions();
+        await settings({
+          [k]: c.checked,
+          ...(k === "contribute" ? { notice: c.checked ? 2 : 0 } : {}),
+        });
+        if (k === "contribute" && !c.checked) await pauseContributions();
       } finally {
         privacy();
       }
@@ -1508,6 +1560,14 @@ async function privacy() {
           )
         )
           return;
+        if (
+          (await all("contributionKeys")).length &&
+          !confirm(
+            "Lose withdrawal receipts? Withdraw observations first if needed.",
+          )
+        )
+          return;
+        cancelContributions();
         window.stopLogging?.();
         abort?.abort();
         localStorage.removeItem("pb_last_playlist");

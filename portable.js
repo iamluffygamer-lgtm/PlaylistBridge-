@@ -293,7 +293,9 @@ export function plan(
 ) {
   const replace = mode === "Replace",
     ops = replace
-      ? stores.filter((n) => n !== "shareKeys").map((n) => [n, null])
+      ? stores
+          .filter((n) => n !== "shareKeys" && n !== "contributionKeys")
+          .map((n) => [n, null])
       : [];
   const remap = new Map(),
     folderMap = new Map();

@@ -2,6 +2,7 @@ import { identity } from "./identity.js";
 import { migrate } from "./folders.js";
 export const stores = [
   "shareKeys",
+  "contributionKeys",
   "folders",
   "playlists",
   "likedTracks",
@@ -14,7 +15,7 @@ export const uid = () => crypto.randomUUID();
 let db, channel;
 export async function openDB(change) {
   db = await new Promise((resolve, reject) => {
-    const r = indexedDB.open("PlaylistBridgeDB", 4);
+    const r = indexedDB.open("PlaylistBridgeDB", 5);
     r.onblocked = () =>
       reject(Error("Close other PlaylistBridge tabs and reload"));
     r.onerror = () => reject(r.error);

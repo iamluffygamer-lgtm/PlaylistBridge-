@@ -135,22 +135,53 @@ const score = (global) =>
     model(),
   )[0];
 assert(score(2).eligible && score(2).strength > score(16).strength);
-assert.equal(score(2).confidence,score(16).confidence);
+assert.equal(score(2).confidence, score(16).confidence);
 const beforeRebuild = await readDays();
 await rebuild(db);
 assert.deepEqual(await readDays(), beforeRebuild);
 console.log(
   "PASS sparse evidence, atomic worker race, failed job retry, baseline correction and rebuild",
 );
+const { publishRankings } = await import("../netlify/lib/rankings.mjs");
+assert.deepEqual(
+  (await call("mood", null, key(), { category: "sad" }))[1].rows,
+  [],
+);
+await publishRankings(db);
+const queryStart = performance.now();
+const list = (await call("mood", null, key(), { category: "sad" }))[1];
+assert.equal(list.rows.length, 1);
+assert.equal(list.rows[0].title, "Demo 0");
+assert.equal(
+  (await call("activity", null, key(), { category: "sad" }))[0],
+  400,
+);
+assert.equal(
+  (await call("songs", null, key(), { language: "hi" }))[1].rows.length,
+  0,
+);
+console.log("PASS filtered ranking queries ms", performance.now() - queryStart);
 const withdrawalStart = performance.now();
 for (let i = 0; i < 2; i++)
   assert.equal((await call("withdraw", { id: row.id }, token))[0], 200);
 await drain(db);
 assert.equal((await evidenceNow()).labels.sad.count, 2);
+assert.equal(
+  (await call("mood", null, key(), { category: "sad" }))[1].stale,
+  true,
+);
+await publishRankings(db);
+assert.equal(
+  (await call("mood", null, key(), { category: "sad" }))[1].rows.length,
+  0,
+);
 assert.equal((await db.doc("contributions/" + row.id).get()).exists, false);
 console.log(
   "PASS idempotent withdrawal and correction ms",
   performance.now() - withdrawalStart,
 );
 
+await call("contribute",payload([0,4]),key())
+await drain(db)
+await publishRankings(db)
 await db.terminate();

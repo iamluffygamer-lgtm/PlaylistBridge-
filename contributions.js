@@ -1,6 +1,6 @@
 import { classify } from "./classification.js";
 export const consentText =
-  "Contribute song IDs and mood, activity or context labels inferred locally from playlist names. No titles, notes, history or taste profiles are sent. Separate from sharing. Uploads are currently disabled. Uncheck to withdraw.";
+  "Allow automatic updates for playlists I explicitly enroll. Send original song credits and inferred categories on edits. Private names and history stay local. Disable to stop future sends. Use Contributions to withdraw past observations.";
 export function associations(playlist, prefs) {
   if (prefs.contribute !== true || prefs.private) return [];
   const { labels } = classify(playlist.title);

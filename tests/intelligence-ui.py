@@ -1,0 +1,42 @@
+"""Network isolated browser against actual Admin handlers in the demo project."""
+from pathlib import Path
+exec(Path('tests/sharing.py').read_text().split('\ntry:\n    assert server.stdout')[0])
+try:
+    assert server.stdout.readline().strip()=='ready'
+    with sync_playwright() as pw:
+        b=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'))
+        p=visit(b)
+        requests=[]
+        p.on("request",lambda r:requests.append(r.post_data_json) if r.url.endswith('/intelligence/contribute') else None)
+        p.route("**/.netlify/functions/itunes",lambda r:r.fulfill(json={"results":[{"trackName":"Provider title","artistName":"Provider artist","trackId":99}]}))
+        p.click("[data-platform=spotify]");p.fill("#songInput","1. Atlas - Lantern\n2. Vale - Waves");p.click("#generateBtn")
+        p.wait_for_selector(".track-card[data-local]")
+        click("Save to Library");p.get_by_placeholder("Playlist name").fill("Sad private words")
+        p.get_by_placeholder("Description").fill("private note")
+        click("Save");click("Contribute")
+        see("Atlas — Lantern")
+        assert not requests
+        click("Contribute now");see("active")
+        assert len(requests)==1
+        text=json.dumps(requests)
+        assert all(x not in text for x in ["private","Provider","apple","history","taste","folder","token"])
+        click("Withdraw observation");see("withdrawn")
+        click("Privacy & storage")
+        p.get_by_label("Allow automatic updates",exact=False).check()
+        p.wait_for_function("async()=> (await (await import('/storage.js')).get('settings','prefs')).notice===2")
+        assert len(requests)==1
+        click("My Library");click("Sad private words");click("Contribute")
+        p.get_by_label("Update this contribution on edits",exact=False).check()
+        click("Contribute now")
+        see("Duplicate suppressed")
+        for command in ["drain","rank","diagnostics"]:subprocess.run(["node","scripts/intelligence.mjs",command],check=True,stdout=subprocess.DEVNULL)
+        click("Discover");click("Community discovery");see("▶ Demo 0")
+        p.get_by_label("Select Demo 0",exact=True).check()
+        click("Create from selection")
+        assert p.get_by_placeholder("Playlist name").input_value()=="Community picks"
+        assert not errors,errors
+        print("PASS local opt-in, preview, private fields excluded, withdrawal, duplicate suppression, discovery and local selection")
+        b.close()
+finally:
+    server.terminate()
+    server.wait(timeout=10)
