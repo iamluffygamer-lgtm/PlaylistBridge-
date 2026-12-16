@@ -4,7 +4,7 @@
   const theme = matchMedia('(prefers-color-scheme: light)');
   const cache = new Map();
   let artwork, sequence = 0;
-  const defaults = ['#4c9287','#657695','#ad965b'];
+  const defaults = ['#767680','#5e5e67','#8b8b92'];
 
   async function palette(url) {
     if (!url) return defaults;
@@ -39,7 +39,7 @@
   }
   async function illuminate() {
     const stamp = ++sequence;
-    if (document.hidden) return;
+    if (document.hidden || document.body.dataset.playback !== 'playing') return;
     const colors = byId('atmos').value==='Adaptive' && !byId('eco').checked ? await palette(artwork) : defaults;
     if (stamp===sequence) colors.forEach((color,i)=>root.style.setProperty('--tone'+i,color));
   }
@@ -63,6 +63,7 @@
       apply();
     };
   }
+  new MutationObserver(illuminate).observe(document.body,{attributes:true,attributeFilter:['data-playback']});
   theme.onchange = apply;
   document.addEventListener('visibilitychange',apply);
   document.addEventListener('pb-track',event=>{artwork=event.detail.image; illuminate();});
@@ -91,7 +92,37 @@
       insert((input.value?'\n':'')+await file.text());
     } catch { byId('statusMsg').textContent='Choose a text file under 250 KB.'; }
   };
-  document.querySelectorAll('.example-chip').forEach(chip=>chip.addEventListener('click',()=>chip.closest('details').open=false));
+  const selector = byId('platformSelector');
+  function selectTab() {
+    const active = selector.querySelector('.selected');
+    if (!active) return;
+    selector.style.setProperty('--tab-x', active.offsetLeft+'px');
+    selector.style.setProperty('--tab-width',active.offsetWidth+'px');
+  }
+  new ResizeObserver(selectTab).observe(selector);
+  new MutationObserver(selectTab).observe(selector,{subtree:true,attributes:true,attributeFilter:['class']});
+  const numbers = byId('lineNumbers');
+  function numberRows() {
+    const count = input.value ? input.value.split('\n').length : 3;
+    numbers.textContent = Array.from({length:Math.min(count,51)},(_,i)=>String(i+1).padStart(2,'0')).join('\n');
+    numbers.scrollTop = input.scrollTop;
+  }
+  input.addEventListener('input',numberRows);
+  input.addEventListener('scroll',()=>numbers.scrollTop=input.scrollTop);
+  byId('clearBtn').addEventListener('click',numberRows);
+  input.addEventListener('playlistfill',numberRows);
+  numberRows();
+  const queue = byId('showQueue');
+  queue.onclick = () => {
+    const open = queue.getAttribute('aria-expanded') !== 'true';
+    queue.setAttribute('aria-expanded', String(open));
+    byId('pb-expanded').classList.toggle('show-queue',open);
+    byId('pb-expanded').scrollTop = 0;
+  };
+  const deck = byId('deck');
+  new ResizeObserver(() => {
+    root.style.setProperty('--deck-height',deck.offsetHeight+'px');
+  }).observe(deck);
   const full = byId('fullscreen');
   full.hidden = !document.fullscreenEnabled;
   full.onclick = ()=>document.fullscreenElement?document.exitFullscreen():root.requestFullscreen();

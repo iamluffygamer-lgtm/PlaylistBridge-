@@ -152,6 +152,7 @@ let conversion=0;
 async function handleGenerate(isAutoLoad = false) {
     if (isProcessing) return;
 
+    el.input.dispatchEvent(new Event('playlistfill'));
     const rawText = el.input.value.trim();
     if (!rawText) { showStatus('Please paste a list or artist name.', 'error'); return; }
 
@@ -264,12 +265,11 @@ async function fetchMetadataAndRender(rawQuery) {
         }
     } catch (e) {
         console.warn('iTunes fetch failed for:', rawQuery);
-        // Fallback: parse from "Artist - Title" notation
-        const parts = rawQuery.split(/[-–]/);
-        if (parts.length > 1) {
-            artist = parts[0].trim();
-            title  = parts.slice(1).join('–').trim();
-        }
+    }
+    // Match the composer and autocomplete convention. Keep hyphenated names intact.
+    if (!artist) {
+        const parts = rawQuery.split(/\s+[-–—]\s+/);
+        if (parts.length === 2) [title, artist] = parts.map(part => part.trim());
     }
 
     return { info:{...info,inputLabel:rawQuery},
@@ -417,7 +417,9 @@ function initV13Features() {
     el.exampleBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
             const type = e.currentTarget.dataset.example;
+            if (el.input.value.trim() && !confirm('Replace the current list with this sample?')) return;
             el.input.value = exampleData[type] || '';
+            el.input.dispatchEvent(new Event('input'));
             el.input.focus();
         });
     });
@@ -560,6 +562,7 @@ function fillSuggestion(songText) {
     const end    = nextNL === -1 ? val.length : nextNL;
     el.input.value = val.substring(0, start) + songText + val.substring(end);
     el.suggestionBox.classList.add('hidden');
+    el.input.dispatchEvent(new Event('playlistfill'));
     el.input.focus();
     const pos = start + songText.length;
     el.input.setSelectionRange(pos, pos);
@@ -610,7 +613,7 @@ async function openPlaylist(playlistId) {
     if (!window.firebaseDb) return;
     closeModal();
     el.input.value = '⏳ Loading community playlist…';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.getElementById('workspace').scrollTo({top:0});
     try {
         const ref  = window.firebaseDoc(window.firebaseDb, 'playlists', playlistId);
         const snap = await window.firebaseGetDoc(ref);
@@ -746,6 +749,7 @@ function initListenAgain() {
     const title   = document.getElementById('laTitle');
     const time    = document.getElementById('laTime');
 
+    art.onerror = () => art.style.display = 'none';
     if (data.art) { art.src = data.art; art.style.display = 'block'; }
     else art.style.display = 'none';
     title.textContent = data.title || `${data.songs.length} songs`;

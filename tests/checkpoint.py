@@ -58,7 +58,7 @@ with sync_playwright() as pw:
        for(let i=0;i<60;i++)await new Promise(requestAnimationFrame);
        return [(performance.now()-start)/60,shifts,blocks]
      }'''),flush=True)
-     assert p.evaluate("document.querySelector('#pb-expanded').getBoundingClientRect().bottom<=document.querySelector('iframe#pb-yt-iframe').getBoundingClientRect().top")
+     assert p.evaluate("""()=>{const a=document.querySelector('#pb-expanded').getBoundingClientRect(),b=document.querySelector('iframe#pb-yt-iframe').getBoundingClientRect();return (a.bottom<=b.top||a.right<=b.left)&&b.bottom<=innerHeight&&b.width>=200&&b.height>=200}""")
      p.click('#nowLike button')
      p.wait_for_selector('#nowLike [aria-pressed=true]')
      p.click('#pb-btn-shuffle-exp')

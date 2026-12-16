@@ -1,4 +1,12 @@
-# Phase 2.0A · design approval checkpoint
+# Phase 2.0A · revised home and playback review
+
+[Compare the revised screens](VISUAL_REGRESSION_REPORT.md). This pass covers Home, the composer, compact playback and Now Playing. The library and remaining destinations have no new workflows. Shared theme tokens and player layout apply throughout the application shell.
+
+The composer uses title then artist for unrecognized lines separated by a spaced dash. Provider metadata takes precedence. A single visible YouTube mount occupies a dedicated column on desktop or a reserved bottom area on mobile. Stopping removes the frame. A lookup failure provides an external search link. Color fields activate only during playback.
+
+Local checks include the static build, browser.py, integration.py, foundation.py, checkpoint.py verify and review.py. Review uses synthetic media, fresh Chromium profiles and a loopback server. Physical devices, live embeds, Safari, Firefox and remote artwork behavior still need review. No deployment or push.
+
+## Earlier checkpoint · rejected
 
 Review the [screenshots](VISUAL_REGRESSION_REPORT.md), [audit](UX_AUDIT.md), [design system](DESIGN_SYSTEM.md), [navigation](INFORMATION_ARCHITECTURE.md), [feature map](FEATURE_LOCATION_MAP.md), [expert walkthrough](USABILITY_WALKTHROUGH.md) and [measurements](PERFORMANCE_REPORT.md).
 

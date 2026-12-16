@@ -1,4 +1,23 @@
-# Fluid Atmosphere review
+# Home and Now Playing · revised review
+
+The captures below supersede the first checkpoint. Both home states start without keyboard focus. Chromium runs with external requests blocked. A labeled iframe, generated test sleeve and simulated playback clock exercise the real application controls. The images show the layout reserved for the provider. Live YouTube UI and real streaming remain unverified.
+
+| Viewport | Theme | Idle home | Playing on Home | Now Playing |
+|---|---|---|---|---|
+| 1440 × 900 | dark | [View](screenshots/review/1440-dark-home.jpg) | [View](screenshots/review/1440-dark-active.jpg) | [View](screenshots/review/1440-dark-playing.jpg) |
+| 1440 × 900 | light | [View](screenshots/review/1440-light-home.jpg) | [View](screenshots/review/1440-light-active.jpg) | [View](screenshots/review/1440-light-playing.jpg) |
+| 1280 × 800 | dark | [View](screenshots/review/1280-dark-home.jpg) | [View](screenshots/review/1280-dark-active.jpg) | [View](screenshots/review/1280-dark-playing.jpg) |
+| 1280 × 800 | light | [View](screenshots/review/1280-light-home.jpg) | [View](screenshots/review/1280-light-active.jpg) | [View](screenshots/review/1280-light-playing.jpg) |
+| 768 × 1024 | dark | [View](screenshots/review/768-dark-home.jpg) | [View](screenshots/review/768-dark-active.jpg) | [View](screenshots/review/768-dark-playing.jpg) |
+| 768 × 1024 | light | [View](screenshots/review/768-light-home.jpg) | [View](screenshots/review/768-light-active.jpg) | [View](screenshots/review/768-light-playing.jpg) |
+| 390 × 844 | dark | [View](screenshots/review/390-dark-home.jpg) | [View](screenshots/review/390-dark-active.jpg) | [View](screenshots/review/390-dark-playing.jpg) |
+| 390 × 844 | light | [View](screenshots/review/390-light-home.jpg) | [View](screenshots/review/390-light-active.jpg) | [View](screenshots/review/390-light-playing.jpg) |
+| 360 × 800 | dark | [View](screenshots/review/360-dark-home.jpg) | [View](screenshots/review/360-dark-active.jpg) | [View](screenshots/review/360-dark-playing.jpg) |
+| 360 × 800 | light | [View](screenshots/review/360-light-home.jpg) | [View](screenshots/review/360-light-active.jpg) | [View](screenshots/review/360-light-playing.jpg) |
+
+The first phone review exposed a clipped sample heading and an isolated queue heading. Shorter active composer spacing and a phone queue toggle address those issues. The desktop dock reserves its own column. The video fixture remains visible when the player expands. The muted lighting is restricted to the player. The desktop queue and mobile toggle are separate layouts.
+
+## Previous checkpoint · rejected
 
 The [baseline](screenshots/before) contains 70 images in the original dark presentation. The [checkpoint](screenshots/after) contains 80 images across five sizes and both themes. Each filename starts with viewport width. Heights are 900, 800, 1024, 844 and 800 for widths 1440, 1280, 768, 390 and 360 respectively.
 

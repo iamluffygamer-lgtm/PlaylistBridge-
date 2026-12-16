@@ -467,19 +467,3 @@ body.player-open { padding-bottom: 80px; }
     width: auto;
     object-fit: contain;
 }
-
-/* A single visible YouTube embed stays mounted when switching library views. */
-#pb-yt-iframe { display:none }
-body.player-open iframe#pb-yt-iframe {
-  display:block; position:fixed; z-index:1100; bottom:calc(76px + env(safe-area-inset-bottom)); right:10px;
-  width:clamp(200px,calc(100vw - 20px),360px); height:202px; border:0; background:#101018;
-}
-body.player-open.large-video iframe#pb-yt-iframe { width:clamp(200px,calc(100vw - 20px),480px); height:270px }
-body.player-open #library .shelf,body.player-open #pb-expanded { padding-bottom:calc(370px + env(safe-area-inset-bottom)) }
-body.player-open #pb-expanded.pb-expanded-open { padding-bottom:calc(370px + env(safe-area-inset-bottom)) }
-@media(max-width:740px) {
-  body.player-open #library { bottom:calc(288px + env(safe-area-inset-bottom)) }
-  body.player-open #library .shelf { padding-bottom:40px }
-  body.player-open #pb-expanded.pb-expanded-open { bottom:calc(284px + env(safe-area-inset-bottom));padding-bottom:48px }
-  body.player-open.large-video #pb-expanded.pb-expanded-open { bottom:calc(352px + env(safe-area-inset-bottom)) }
-}
