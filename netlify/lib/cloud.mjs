@@ -131,7 +131,9 @@ async function execute(event) {
     : q.route || "";
   const [scope, target, action, index, ...rest] = path.split("/");
   requireThat(
-    !rest.length && target && ["community", "share"].includes(scope),
+    !rest.length &&
+      target &&
+      ["community", "share", "intelligence"].includes(scope),
     404,
     "MISSING",
   );
@@ -140,6 +142,10 @@ async function execute(event) {
   const ip = h["x-nf-client-connection-ip"] || (cfg.local ? "local" : null);
   requireThat(ip, 503, "UNAVAILABLE");
   const db = database(cfg);
+  if (scope === "intelligence") {
+    const { intelligence } = await import("./intelligence.mjs");
+    return intelligence({ db, cfg, h, ip, event, path, q, throttle, reply });
+  }
   if (path === "share/status" && method === "GET")
     return reply(200, { publish: cfg.publish, limit: cfg.limit });
   const creating = ["playlist", "folder", "collection"].includes(target);

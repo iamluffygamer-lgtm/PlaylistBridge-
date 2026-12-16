@@ -40,7 +40,7 @@ try:
         path='sharedCollections/'+visibility+state
         request(path,200,dict(visibility=visibility,state=state),True)
         request(path,code)
-    for col in ['sharedCollections','shareManagers','canonicalSongs','contributions','moodScores','songEdges','rateBuckets','shareAudit','shareOperations','shareReports','cloudBudget','sharedCollections/publicactive/parts']:
+    for col in ['sharedCollections','shareManagers','canonicalSongs','songs','artists','songAliases','contributionReceipts','contributionFingerprints','aggregationJobs','songCategoryStats','moodRankings','intelligenceMetrics','dataQualityIssues','contributions','moodScores','songEdges','rateBuckets','shareAudit','shareOperations','shareReports','cloudBudget','sharedCollections/publicactive/parts']:
         request(col+'/test',403,{'title':'x'})
         if col!='sharedCollections':request(col+'/test',403)
     print('PASS Firestore emulator legacy reads, malformed create, visibility, revocation and private collections')
@@ -51,10 +51,14 @@ try:
     request("sharedCollections/publicactive",403,{"opens":"1"})
     request("sharedCollections",403)
     print("PASS manager read, direct deletion, counter mutation and unrestricted listing denied")
-    if os.environ.get('PB_TEST_API'):
+    if os.environ.get('PB_TEST_API') or os.environ.get('PB_TEST_INTEL'):
         import secrets
         env=dict(os.environ,PB_ENV='local',PB_ORIGIN='http://127.0.0.1:8888',PB_PROJECT=project,PB_ADMIN_JSON='',PB_CLOUD='true',PB_PUBLISH='true',PB_RATE_SECRET=secrets.token_hex(32),FIRESTORE_EMULATOR_HOST=f'127.0.0.1:{port}')
-        subprocess.run(['node','tests/cloud.mjs'],env=env,check=True,timeout=90)
+        if os.environ.get("PB_TEST_API"):
+            subprocess.run(['node','tests/cloud.mjs'],env=env,check=True,timeout=90)
+        if os.environ.get("PB_TEST_INTEL"):
+            env.update({"PB_INTEL_"+feature:"true" for feature in ["PROCESS","INGEST","WORKER","RANK","RECOMMEND","DIAGNOSTICS"]})
+            subprocess.run(["node","tests/intelligence.mjs"],env=env,check=True,timeout=150)
         if os.environ.get('PB_TEST_UI'):
             subprocess.run([os.sys.executable,'tests/sharing.py'],env=env,check=True,timeout=120)
 finally:
