@@ -8,10 +8,11 @@ assert.equal(guard({...event,httpMethod:'GET'}).statusCode,405)
 assert.equal(guard({...event,body:'x'.repeat(18000)}).statusCode,413)
 assert.equal((await metadata(event)).statusCode,400)
 assert.equal((await links(event)).statusCode,400)
+process.env.PB_ENV='local';process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8080'
 const orig=globalThis.fetch
 try {
  globalThis.fetch=async url=>{
-  if(String(url).includes('firestore.googleapis.com'))return Response.json({fields:{title:{stringValue:'<sample>'}}})
+  if(String(url).includes('127.0.0.1:8080'))return Response.json({fields:{title:{stringValue:'<sample>'}}})
   const u=new URL(url)
   assert.equal(u.hostname,'itunes.apple.com')
   assert.equal(u.searchParams.get('limit'),'100')

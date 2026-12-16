@@ -1,3 +1,5 @@
+/api/* /.netlify/functions/cloud?route=:splat 200
+/f/* /.netlify/functions/share 200
 # 1. Route /p/ links to our Netlify Function for dynamic OG tags
 /p/* /.netlify/functions/share  200
 

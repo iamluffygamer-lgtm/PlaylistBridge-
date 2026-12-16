@@ -1,4 +1,4 @@
-// Pure server contracts. No handler or database client is connected.
+// Pure validation shared by the server handlers and contract tests.
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { categories } from "../../classification.js";
 function check(ok) {
@@ -23,10 +23,23 @@ function label(s, n) {
   return s.trim();
 }
 export function publication(input) {
-  shape(input, ["kind", "visibility", "name", "playlists"]);
+  const optional = ["publicDescription", "cover", "category"].filter((k) =>
+    Object.hasOwn(input, k),
+  );
+  shape(input, ["kind", "visibility", "name", "playlists", ...optional]);
+  const { publicDescription = "", cover = "Auto", category = "" } = input;
+  check(
+    typeof publicDescription === "string" &&
+      publicDescription.length <= 1000 &&
+      !/[\x00-\x08\x0b-\x1f]/.test(publicDescription),
+  );
+  check(
+    ["Auto", "Iris", "Lagoon", "Ember"].includes(cover) &&
+      (!category ? category === "" : categories.includes(category)),
+  );
   const { kind, visibility, playlists } = input;
   check(
-    ["playlist", "folder"].includes(kind) &&
+    ["playlist", "folder", "collection"].includes(kind) &&
       ["public", "unlisted"].includes(visibility),
   );
   check(
@@ -37,11 +50,20 @@ export function publication(input) {
     kind,
     visibility,
     name: label(input.name, 200),
+    publicDescription,
+    cover,
+    category,
     playlists: playlists.map((p) => {
-      shape(p, ["name", "songs"]);
+      shape(p, [
+        "name",
+        "songs",
+        ...(Object.hasOwn(p, "cover") ? ["cover"] : []),
+      ]);
+      check(["Auto", "Iris", "Lagoon", "Ember"].includes(p.cover ?? "Auto"));
       check(Array.isArray(p.songs) && p.songs.length <= 500);
       return {
         name: label(p.name, 200),
+        cover: p.cover ?? "Auto",
         songs: p.songs.map((s) => label(s, 512)),
       };
     }),

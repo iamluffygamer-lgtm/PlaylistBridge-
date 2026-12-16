@@ -480,6 +480,7 @@ import { getFirestore, collection, query, orderBy, limit, startAfter,
          getDocs, doc, updateDoc, increment, where }
     from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
+if(location.hostname==="playlistbridge.netlify.app"){
 const firebaseConfig = {
     apiKey:            "AIzaSyDJA3jzuYXfclyqNXmaSTYjNVLk8ge7NEY",
     authDomain:        "playlistbridge-142f6.firebaseapp.com",
@@ -694,6 +695,7 @@ loadMoreBtn.addEventListener('click', () => load(false));
 
 // ── Boot ──────────────────────────────────────────────
 load(true);
+}
 </script>
 </body>
 </html>

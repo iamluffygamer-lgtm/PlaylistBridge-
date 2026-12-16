@@ -3,6 +3,8 @@ exports.handler = async (event) => {
     const path = event.path; // looks like "/p/cdd1433d" or "/p/cdd1433d/my-mix"
     const pathParts = path.split('/');
     const playlistId = pathParts[2];
+    if(pathParts[1]==='f'||/^s_[a-zA-Z0-9_-]{32}$/.test(playlistId))return (await import('../lib/landing.mjs')).page(event,playlistId);
+
     if(!/^[a-zA-Z0-9_-]{1,100}$/.test(playlistId||''))return {statusCode:400,body:'Invalid link'}; 
 
     // Default fallbacks if the database fetch fails
@@ -10,10 +12,14 @@ exports.handler = async (event) => {
     let songCountText = "";
 
     // 2. Fetch data directly from Firebase's public REST API
-    if (playlistId) {
+    const production=process.env.CONTEXT==="production"&&process.env.URL==="https://playlistbridge.netlify.app";
+    const host=process.env.FIRESTORE_EMULATOR_HOST;
+    const local=process.env.PB_ENV==="local"&&/^127\.0\.0\.1:\d+$/.test(host);
+    if (production||local) {
         try {
-            const firebaseUrl = `https://firestore.googleapis.com/v1/projects/playlistbridge-142f6/databases/(default)/documents/playlists/${playlistId}`;
-            const response = await fetch(firebaseUrl);
+            const root=local?"http://"+host+"/v1/projects/demo-playlistbridge":"https://firestore.googleapis.com/v1/projects/playlistbridge-142f6";
+            const firebaseUrl = `${root}/databases/(default)/documents/playlists/${playlistId}`;
+            const response = await fetch(firebaseUrl,{signal:AbortSignal.timeout(4000)});
             const data = await response.json();
 
             if (data && data.fields) {
@@ -42,7 +48,7 @@ exports.handler = async (event) => {
     // Inject our custom icon using the &images= parameter
     const ogImageUrl = `https://og-image.vercel.app/${ogText}.png?theme=dark&md=1&fontSize=100px&images=${customIcon}`;
     
-    const appUrl = "https://playlistbridge.netlify.app";
+    const appUrl = production?"https://playlistbridge.netlify.app":"";
 
     // 4. Return the HTML with Meta Tags, then immediately redirect the user
     playlistTitle=String(playlistTitle).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
