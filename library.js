@@ -1,4 +1,38 @@
-import { consentText } from "./contributions.js";
+import { visibleTracks } from "./editor.js";
+import { reconcile, folderRecord } from "./folders.js";
+import { folderView } from "./folder-view.js";
+import { recentPlaylists, historyTitle } from "./history.js";
+let folders = [];
+const folderName = (p) => folders.find((f) => f.id === p.folderId)?.name || "";
+function openFolders() {
+  folderView({
+    folders,
+    lists,
+    view,
+    field,
+    row,
+    btn,
+    txt,
+    node,
+    select,
+    artwork,
+    safe,
+    commit,
+    version,
+    create,
+    edit,
+    reopen: openFolders,
+  });
+}
+function destination(name, ops) {
+  if (!name) return null;
+  const existing = folders.find((f) => f.name === name);
+  if (existing) return existing.id;
+  const f = folderRecord(name);
+  ops.push(["folders", f]);
+  return f.id;
+}
+import { canRecord, switches } from "./privacy.js";
 import { openDB, all, get, write, stores, uid } from "./storage.js";
 import {
   key,
@@ -98,15 +132,22 @@ function notice(s, error = false) {
 }
 async function load() {
   let id = ++loaded;
-  const values = await Promise.all([all(P), all(L), all(H), get(S, "prefs")]);
+  const values = await Promise.all([
+    all(P),
+    all(L),
+    all(H),
+    get(S, "prefs"),
+    all("folders"),
+  ]);
   if (id !== loaded) return;
-  [lists, likes, historyRows, prefs] = values;
+  [lists, likes, historyRows, prefs, folders] = values;
   prefs = prefs || {};
   historyRows.sort((a, b) => b.time - a.time);
   syncLikes();
 }
 async function commit(ops, guards = [], msg = "Saved on this device") {
   notice("Saving…");
+  reconcile(ops, guards, folders, lists);
   await write(ops, guards);
   await load();
   notice(msg);
@@ -179,13 +220,13 @@ const targets = (skip) => [
   ["", "Choose playlist"],
   ...lists
     .filter((p) => p.id !== skip)
-    .map((p) => [p.id, p.title + " / " + (p.folder || "Library")]),
+    .map((p) => [p.id, p.title + " / " + (folderName(p) || "Library")]),
 ];
 const find = (id) => lists.find((p) => p.id === id);
 const create = (title, tracks = []) => ({
   title,
   tracks: fresh(tracks),
-  folder: "",
+  folderId: null,
   description: "",
   cover: "Auto",
   id: uid(),
@@ -195,14 +236,14 @@ const create = (title, tracks = []) => ({
 function version(p) {
   return { ...p, time: Date.now(), rev: uid() };
 }
-async function save(p) {
-  await commit([[P, version(p)]], [[P, p.id, p.rev]]);
+async function save(p, ops = []) {
+  await commit([...ops, [P, version(p)]], [[P, p.id, p.rev]]);
   edit(find(p.id));
 }
 function form(p = create(""), add = false) {
   const name = field("Playlist name", p.title),
     desc = field("Description", p.description, "text", 2000),
-    folder = field("Folder", p.folder),
+    folder = field("Folder", folderName(p)),
     style = select(
       "Cover",
       [...colors, ...(colors.includes(p.cover) ? [] : ["Custom"])],
@@ -236,8 +277,7 @@ function form(p = create(""), add = false) {
   let options = node("datalist", "");
   options.id = "folders";
   folder.setAttribute("list", "folders");
-  for (let f of new Set(lists.map((l) => l.folder)))
-    options.append(new Option(f, f));
+  for (let f of folders.map((f) => f.name)) options.append(new Option(f, f));
   view(
     p.rev ? "Edit details" : "Save to Library",
     txt(meta(p) + " · Only in this browser"),
@@ -252,14 +292,18 @@ function form(p = create(""), add = false) {
           if (old) return append(old, p.tracks);
           if (!name.value.trim()) throw Error("Enter a playlist name");
           const tracks = p.rev ? p.tracks : review([], p.tracks);
-          await save({
-            ...p,
-            title: name.value.trim(),
-            description: desc.value,
-            folder: folder.value.trim(),
-            cover: style.value === "Custom" ? image : style.value,
-            tracks,
-          });
+          const ops = [];
+          await save(
+            {
+              ...p,
+              title: name.value.trim(),
+              description: desc.value,
+              folderId: destination(folder.value.trim(), ops),
+              cover: style.value === "Custom" ? image : style.value,
+              tracks,
+            },
+            ops,
+          );
         },
         "primary",
       ),
@@ -307,7 +351,7 @@ function library() {
     sort = select("Sort", ["Modified", "Created", "Name", "Songs"]),
     folder = select("Folder filter", [
       "All folders",
-      ...new Set(lists.map((p) => p.folder).filter(Boolean)),
+      ...folders.map((f) => [f.id, f.name]),
     ]);
   const chosen = () => lists.filter((p) => selected.has(p.id)),
     need = () => {
@@ -319,6 +363,7 @@ function library() {
     "My Library",
     row(
       btn("+ Create", () => form(), "primary"),
+      btn("Folders", openFolders),
       btn("Import", importer),
       btn("Backup", () => backup(selected.size ? chosen() : lists)),
       btn("Trash", trash),
@@ -344,8 +389,8 @@ function library() {
     for (const p of lists
       .filter(
         (p) =>
-          norm([p.title, p.description, p.folder].join(" ")).includes(q) &&
-          (!folder.selectedIndex || p.folder === folder.value),
+          norm([p.title, p.description, folderName(p)].join(" ")).includes(q) &&
+          (!folder.selectedIndex || p.folderId === folder.value),
       )
       .sort(
         (a, b) =>
@@ -379,7 +424,7 @@ function library() {
                 library();
               }),
             ),
-            txt(meta(p) + " · " + (p.folder || "Library")),
+            txt(meta(p) + " · " + (folderName(p) || "Library")),
             txt("Created " + date(p.created) + " · Updated " + date(p.time)),
           ),
         ),
@@ -413,8 +458,10 @@ function library() {
         let ps = need(),
           f = prompt("Create or enter a folder. Leave blank to unfile.");
         if (f === null) return;
+        const ops = [],
+          folderId = destination(f.trim().slice(0, 200), ops);
         await commit(
-          ps.map((p) => [P, version({ ...p, folder: f.slice(0, 200) })]),
+          [...ops, ...ps.map((p) => [P, version({ ...p, folderId })])],
           ps.map((p) => [P, p.id, p.rev]),
         );
         library();
@@ -449,7 +496,10 @@ async function trash() {
           await commit(
             [
               [T, p.id],
-              [P, version(p)],
+              [
+                P,
+                version({ ...p, folderId: folderName(p) ? p.folderId : null }),
+              ],
             ],
             [
               [T, p.id, p.rev],
@@ -467,13 +517,13 @@ async function trash() {
       ),
     );
 }
-function play(ts, playlist = "", start = 0) {
+function play(ts, playlistId = null, start = 0) {
   if (!ts.length) throw Error("No songs to play");
   Player.init(
     ts.map((t, i) => ({
       ...t,
       query: t.artist + " " + t.title,
-      playlist,
+      playlistId,
       start: i ? 0 : start,
     })),
   );
@@ -554,7 +604,7 @@ function exportMenu(p) {
     type,
     btn("Export", async () => {
       const { saveFile, extra } = await portable();
-      saveFile(extra(p, type.value), "PlaylistBridge." + type.value);
+      saveFile(extra(p, type.value, folders), "PlaylistBridge." + type.value);
       notice("Download started");
     }),
   );
@@ -614,15 +664,7 @@ function edit(p, isLikes = false, keep = false) {
     return update(a);
   }
   function draw() {
-    shown = ts.filter((t) => norm(t.title + " " + t.artist).includes(q));
-    const cmp = [
-      null,
-      (a, b) => a.title.localeCompare(b.title),
-      (a, b) => a.artist.localeCompare(b.artist),
-      (a, b) => a.duration - b.duration,
-      (a, b) => b.time - a.time,
-    ][sort.selectedIndex];
-    if (cmp) shown.sort(cmp);
+    shown = visibleTracks(ts, q, sort.selectedIndex);
     rows.replaceChildren();
     const positions = new Map(ts.map((t, i) => [t, i]));
     shown.slice(0, limit).forEach((t, j) => {
@@ -632,14 +674,14 @@ function edit(p, isLikes = false, keep = false) {
         c.checked ? selected.add(t.id) : selected.delete(t.id);
       let r = songRow(
         t,
-        () => play(shown.slice(j), p.title),
+        () => play(shown.slice(j), p.id),
         c,
         btn("Radio", () => discover([t], null, "Song Radio")),
       );
       if (!isLikes) {
         r.append(
           row(
-            ...(cmp || q
+            ...(sort.selectedIndex || q
               ? []
               : [
                   btn("↑", () => move(i, i - 1)),
@@ -653,7 +695,7 @@ function edit(p, isLikes = false, keep = false) {
             btn("Remove", () => update(ts.filter((s) => s !== t))),
           ),
         );
-        r.draggable = !cmp && !q;
+        r.draggable = !sort.selectedIndex && !q;
         r.ondragstart = (e) => {
           drag = i;
           e.dataTransfer.setData("text/plain", String(i));
@@ -692,8 +734,8 @@ function edit(p, isLikes = false, keep = false) {
         txt(p.description || ""),
         txt(meta(p)),
         row(
-          btn("▶ Play", () => play(shown, p.title), "primary"),
-          btn("Shuffle", () => play(shuffle(shown), p.title)),
+          btn("▶ Play", () => play(shown, p.id), "primary"),
+          btn("Shuffle", () => play(shuffle(shown), p.id)),
           btn("Playlist Radio", () => discover(ts, null, "Playlist Radio")),
         ),
       ),
@@ -713,7 +755,7 @@ function edit(p, isLikes = false, keep = false) {
             rev: undefined,
             cover: p.cover,
             description: p.description,
-            folder: p.folder,
+            folderId: p.folderId,
           }),
         ),
         btn("Delete", () => remove([p])),
@@ -1013,9 +1055,7 @@ async function discover(
   );
   if (mode === "Smart Shuffle")
     body.append(
-      btn("Play shuffled mix", () =>
-        play(shuffle(seed.concat(ts)), dest.title),
-      ),
+      btn("Play shuffled mix", () => play(shuffle(seed.concat(ts)), dest.id)),
     );
   for (const { t, reason } of results) {
     let item = node(
@@ -1051,15 +1091,11 @@ async function recent() {
           : "Only observed in-app playback is recorded.",
       ),
     );
-  const names = [
-    ...new Set(historyRows.map((h) => h.playlist).filter(Boolean)),
-  ].slice(0, 6);
   body.append(
     row(
-      ...names.map((s) => {
-        let p = lists.find((p) => p.title === s);
-        return p ? btn(s, () => edit(p)) : null;
-      }),
+      ...recentPlaylists(historyRows, lists).map((p) =>
+        btn(p.title, () => edit(p)),
+      ),
     ),
   );
   let limit = 60,
@@ -1067,7 +1103,9 @@ async function recent() {
   function draw() {
     out.replaceChildren();
     let matches = historyRows.filter((h) =>
-      norm([h.track.title, h.track.artist, h.playlist].join(" ")).includes(q),
+      norm(
+        [h.track.title, h.track.artist, historyTitle(h, lists)].join(" "),
+      ).includes(q),
     );
     for (let h of matches.slice(0, limit))
       out.append(
@@ -1085,7 +1123,7 @@ async function recent() {
         songRow(
           h.track,
           () => play([h.track]),
-          btn("Continue", () => play([h.track], h.playlist, h.position)),
+          btn("Continue", () => play([h.track], h.playlistId, h.position)),
           btn("Delete", async () => {
             await commit([[H, h.id]]);
             recent();
@@ -1157,7 +1195,17 @@ async function download(ps = lists, h = true, s = true, taste = true) {
     if (k in prefs) options[k] = prefs[k];
   const { saveFile, pack } = await portable();
   saveFile(
-    pack(ps, likes, h ? await all(H) : [], options),
+    pack(
+      ps,
+      likes,
+      h ? await all(H) : [],
+      options,
+      false,
+      folders.filter(
+        (f) =>
+          ps.length === lists.length || ps.some((p) => p.folderId === f.id),
+      ),
+    ),
     "PlaylistBridge.pblibrary",
   );
   if (ps.length === lists.length) await settings({ backup: Date.now() });
@@ -1165,7 +1213,7 @@ async function download(ps = lists, h = true, s = true, taste = true) {
 }
 function importer() {
   const f = field("Choose backup", "", "file");
-  f.accept = ".pbplaylist,.pblibrary,.json";
+  f.accept = ".pbplaylist,.pblibrary,.pbfolder,.json";
   const zone = node(
       "div",
       "drop",
@@ -1201,7 +1249,18 @@ function importer() {
           data.history.length +
           " listens",
       ),
-      txt("For matching playlist names"),
+      txt(
+        "Matching playlist and folder names · Skip reuses existing folders. Overwrite retains other members.",
+      ),
+      ...data.folders.map((f) =>
+        txt(
+          "Folder · " +
+            f.name +
+            (folders.some((x) => norm(x.name) === norm(f.name))
+              ? " · Name conflict"
+              : ""),
+        ),
+      ),
       row(conflict, mode),
     );
     if (!data.full)
@@ -1249,6 +1308,7 @@ function importer() {
                 p.tracks.map((t) => ({ ...t, id: key(t) })),
               );
               d.lists = [];
+              d.folders = [];
             }
             const ops = plan(
               d,
@@ -1256,6 +1316,8 @@ function importer() {
               mode.value,
               conflict.value,
               await all(H),
+              folders,
+              await all(T),
             );
             if (!ops.length)
               throw Error(
@@ -1268,7 +1330,17 @@ function importer() {
                 { ...data.prefs, initialized: true, id: "prefs", rev: uid() },
               ]);
             }
-            await commit(ops, [], "Import complete");
+            await commit(
+              ops,
+              ops
+                .filter(([n, v]) => v && (n === P || n === "folders"))
+                .map(([n, v]) => [
+                  n,
+                  v.id,
+                  (n === P ? lists : folders).find((x) => x.id === v.id)?.rev,
+                ]),
+              "Import complete",
+            );
             if (replace) {
               localStorage.removeItem("pb_last_playlist");
               location.replace("/");
@@ -1324,7 +1396,7 @@ async function privacy() {
     ),
     txt(
       "Covers " +
-        bytes(lists.concat(trash).map((p) => p.cover)) +
+        bytes(lists.concat(trash, folders).map((p) => p.cover)) +
         " · Search cache " +
         bytes(cache),
     ),
@@ -1335,6 +1407,7 @@ async function privacy() {
     row(
       btn("Full backup", () => download(), "primary"),
       btn("Backup options", () => backup()),
+      btn("Folders", openFolders),
       btn("Import", importer),
       navigator.storage?.persist &&
         btn("Request persistence", async () => {
@@ -1343,12 +1416,7 @@ async function privacy() {
         }),
     ),
   );
-  for (const [k, s] of [
-    ["contribute", consentText],
-    ["private", "Private listening · pause recording and search caching"],
-    ["noHistory", "Disable listening history"],
-    ["off", "Disable personalized discovery"],
-  ]) {
+  for (const [k, s] of switches) {
     const c = field(s, !!prefs[k], "checkbox");
     c.onchange = safe(async () => {
       window.stopLogging?.();
@@ -1446,9 +1514,8 @@ function decorate() {
   }
 }
 window.localCards = () => ready.then(safe(decorate)).catch(() => {});
-window.privateSession = () =>
-  !prefs.initialized || prefs.private || prefs.noHistory;
-window.canLog = () => !prefs.noHistory && !prefs.private && !!prefs.initialized;
+window.privateSession = () => !canRecord(prefs);
+window.canLog = () => canRecord(prefs);
 window.recordListen = safe(async (h) => {
   if (!window.canLog()) return;
   const t = track(h.track),
@@ -1467,7 +1534,7 @@ ready = (async () => {
         return;
       }
       if (prefs.private || prefs.noHistory) window.stopLogging?.();
-      if (!root.hidden && names.some((n) => [P, T, L].includes(n))) {
+      if (!root.hidden && names.some((n) => [P, T, L, "folders"].includes(n))) {
         if (page === "Liked Songs") liked();
         else if (page === "My Library") library();
         else notice("Library updated in another tab. Reopen to refresh.");

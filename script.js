@@ -258,7 +258,7 @@ async function fetchMetadataAndRender(rawQuery) {
         const data = await res.json();
         if (data.results?.length > 0 && typeof data.results[0]?.trackName==='string' && typeof data.results[0].artistName==='string') {
             const item = data.results[0];
-            info={apple:Number.isSafeInteger(item.trackId)?String(item.trackId):'',genre:typeof item.primaryGenreName==='string'?item.primaryGenreName.slice(0,512):'',duration:item.trackTimeMillis>0&&item.trackTimeMillis<86400000?Math.round(item.trackTimeMillis/1000):0};
+            info={album:typeof item.collectionName==='string'?item.collectionName.slice(0,512):'',year:/^[1-9][0-9]{3}-/.test(item.releaseDate)?Number(item.releaseDate.slice(0,4)):null,apple:Number.isSafeInteger(item.trackId)?String(item.trackId):'',genre:typeof item.primaryGenreName==='string'?item.primaryGenreName.slice(0,512):'',duration:item.trackTimeMillis>0&&item.trackTimeMillis<86400000?Math.round(item.trackTimeMillis/1000):0};
             title  = item.trackName.slice(0,512) || rawQuery;
             artist = item.artistName.slice(0,512);
             image  = item.artworkUrl100 || item.artworkUrl60 || '';if(!/^https:\/\/[a-z0-9.-]+\.mzstatic\.com\//.test(image))image='';

@@ -1,4 +1,7 @@
+import { identity } from "./identity.js";
+import { migrate } from "./folders.js";
 export const stores = [
+  "folders",
   "playlists",
   "likedTracks",
   "listeningHistory",
@@ -10,7 +13,7 @@ export const uid = () => crypto.randomUUID();
 let db, channel;
 export async function openDB(change) {
   db = await new Promise((resolve, reject) => {
-    const r = indexedDB.open("PlaylistBridgeDB", 2);
+    const r = indexedDB.open("PlaylistBridgeDB", 3);
     r.onblocked = () =>
       reject(Error("Close other PlaylistBridge tabs and reload"));
     r.onerror = () => reject(r.error);
@@ -21,6 +24,7 @@ export async function openDB(change) {
           : r.result.createObjectStore(name, { keyPath: "id" });
         if (!s.indexNames.contains("time")) s.createIndex("time", "time");
       }
+      migrate(r.transaction);
     };
     r.onsuccess = () => resolve(r.result);
   });
@@ -50,11 +54,12 @@ export async function openDB(change) {
         id: "listen-again",
         title: "Listen Again",
         description: "",
-        folder: "",
+        folderId: null,
         cover: "Auto",
         created: Date.now(),
         time: Date.now(),
         tracks: old.songs.map((title) => ({
+          ...identity({ title }),
           id: uid(),
           title,
           artist: "",

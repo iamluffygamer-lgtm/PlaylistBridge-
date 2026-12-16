@@ -61,21 +61,21 @@ with sync_playwright() as pw:
    check(key(t)===key({...t,title:'  TWO '})&&key(t)!==key({...t,title:'Two (Live)'}),'normalization')
    let model=profile([],[],[t],[],{})
    check(rank([t],model,[],{}).length===1&&rank([t],model,[],{hidden:['example']}).length===0,'rank')
-   for(const text of ['{','{"__proto__":{}}',pack([original]).replace('"version":1','"version":9'),pack([original]).replace('"image":""','"image":"javascript:alert(1)"')]){
+   for(const text of ['{','{"__proto__":{}}',pack([original]).replace('"version":2','"version":9'),pack([original]).replace('"image":""','"image":"javascript:alert(1)"')]){
     let rejected=false;try{await parse(new Blob([text]))}catch{rejected=true}check(rejected,'malicious import')
    }
    try{await write([['playlists',null],['playlists',{}]])}catch{}
    check(!!await get('playlists',original.id),'rollback')
    const result={}
    for(const n of [100,1000,10000]){
-    const p={...original,id:'bench',tracks:Array.from({length:n},(_,i)=>track({...t,title:'Track '+i}))}
+    const p={...original,id:'00000000-0000-4000-8000-000000000001',tracks:Array.from({length:n},(_,i)=>track({...t,title:'Track '+i}))}
     let start=performance.now();await write([['playlists',p]]);let saved=performance.now()
-    let read=await get('playlists','bench');let end=performance.now()
+    let read=await get('playlists','00000000-0000-4000-8000-000000000001');let end=performance.now()
     let parsed=await parse(new Blob([pack([read])]))
     check(parsed.lists[0].tracks.length===n,'size')
     result[n]=[saved-start,end-saved,performance.now()-end].map(v=>+v.toFixed(1))
    }
-   await write([['playlists','bench']])
+   await write([['playlists','00000000-0000-4000-8000-000000000001']])
    return result
   }"""))
   print('PASS duplicate key, ranking, hide, invalid imports, rollback, benchmark [write, read, encode + validate] ms')

@@ -2,7 +2,18 @@ import { uid } from "./storage.js";
 import { norm, identity } from "./identity.js";
 export { norm };
 export { search } from "./providers.js";
-export const key = (t) => JSON.stringify([norm(t.title), norm(t.artist)]);
+export function key(t) {
+  const title = norm(t.title),
+    version = norm(t.recordingVersion || "");
+  const parts = [title, norm(t.artist || "")];
+  if (
+    version &&
+    !version.split(" ").every((w) => title.split(/[^a-z0-9]+/).includes(w))
+  )
+    parts.push(version);
+  if (t.isrc) parts.push(t.isrc);
+  return JSON.stringify(parts);
+}
 export const unique = (a) => {
   const seen = new Set();
   return a.filter((t) => !seen.has(key(t)) && seen.add(key(t)));

@@ -135,7 +135,7 @@ const Player = (() => {
         const valid=lastPosition!==null&&delta>0&&delta<2.5
         lastPosition=pos
         if(!valid)return
-        session??={id:crypto.randomUUID(),track:activeTrack,playlist:activeTrack.playlist||'',time:Date.now(),seconds:0}
+        session??={id:crypto.randomUUID(),track:activeTrack,playlistId:activeTrack.playlistId||null,playlist:activeTrack.playlist||'',time:Date.now(),seconds:0}
         const old=session.seconds
         session.seconds+=delta;session.position=pos;session.length=ytPlayer.getDuration()||0
         if(old<1||Math.floor(old/10)!==Math.floor(session.seconds/10))flushListen(false)
