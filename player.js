@@ -29,25 +29,6 @@ const Player = (() => {
     let isVideoMode   = false;
     let isPlaying     = false;
     let progressTimer = null;
-    let readyTimer;
-    function playbackState(state, message = '') {
-        setTrackLoading(state === 'loading');
-        document.body.dataset.playback = state;
-        $('playerStatus').textContent = message;
-    }
-    function unavailable() {
-        const song = playlist[currentIndex] || playlist[0];
-        close();
-        const status = $('localStatus');
-        const link = document.createElement('a');
-        link.href = 'https://www.youtube.com/results?search_query=' +
-            encodeURIComponent(song?.query || song?.title || '');
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = 'Search YouTube';
-        status.replaceChildren('Playback unavailable. ', link);
-        setTimeout(() => { if (link.isConnected) status.replaceChildren(); }, 10000);
-    }
     const cache       = Object.create(null);     // query → videoId in-memory cache
 
 
@@ -81,7 +62,7 @@ const Player = (() => {
     const queueEl       = () => $('pb-queue');
     const btnAudio      = () => $('pb-btn-audio');
     const btnVideo      = () => $('pb-btn-video');
-
+    const bgEl          = () => $('pb-exp-bg');
 
 
     /* ─────────────────────────────────────────────
@@ -99,17 +80,12 @@ const Player = (() => {
             return;
         }
         const tag = document.createElement('script');
-        tag.onerror = () => {
-            tag.remove();
-            if (playlist.length && !isReady) unavailable();
-        };
         tag.src = 'https://www.youtube.com/iframe_api';
         document.head.appendChild(tag);
     }
 
     // Called by YouTube's API once it's ready
     window.onYouTubeIframeAPIReady = function () {
-        if (!playlist.length || ytPlayer) return;
         ytPlayer = new YT.Player('pb-yt-iframe', {
             height: '202',
             width: '360',
@@ -129,9 +105,7 @@ const Player = (() => {
         });
     };
 
-    function onYTPlayerReady(e) {
-        if (!playlist.length || (e?.target && e.target !== ytPlayer)) return;
-        clearTimeout(readyTimer);
+    function onYTPlayerReady() {
         isReady = true;
         // If init was called before API was ready, play now
         if (currentIndex === -1 && playlist.length) {
@@ -168,24 +142,20 @@ const Player = (() => {
     },1000)
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) ytPlayer?.pauseVideo?.();
-        else if (document.body.dataset.playback === 'waiting') playbackState('waiting', 'Press play to start');
     });
     function onStateChange(e) {
-        if (!playlist.length || (e.target && e.target !== ytPlayer)) return;
         if(document.hidden && e.data===YT.PlayerState.PLAYING){ ytPlayer?.pauseVideo?.(); return; }
         const S = YT.PlayerState;
         lastPosition=null;
         if(e.data===S.ENDED)finishListen(false);
         else if(e.data!==S.PLAYING)flushListen(false);
-        if (e.data === S.PLAYING && activeTrack) {
-            playbackState('playing');
+        if (e.data === S.PLAYING) {
             isPlaying = true;
             setPlayBtn(true);
             startProgressTimer();
             setArtBreathing(true);
         }
-        if (e.data === S.PAUSED && activeTrack) {
-            playbackState('paused');
+        if (e.data === S.PAUSED) {
             isPlaying = false;
             setPlayBtn(false);
             stopProgressTimer();
@@ -196,13 +166,12 @@ const Player = (() => {
             setArtBreathing(false);
             playNext();
         }
-        if (e.data === S.BUFFERING && activeTrack) {
-            playbackState('buffering', 'Buffering…');
+        if (e.data === S.BUFFERING) {
+            // brief spinner on the mini bar play button
         }
     }
 
     function onYTError(e) {
-        if (!playlist.length || (e.target && e.target !== ytPlayer)) return;
         finishListen(false);
         console.warn('YT player error:', e.data, 'for track index', currentIndex);
         if (currentIndex >= 0) {
@@ -223,6 +192,7 @@ const Player = (() => {
         if (cache[query]) return cache[query];
 
         // 3. Network search
+        setTrackLoading(true);
         try {
             const res  = await fetch('/.netlify/functions/ytsearch', {
                 method: 'POST',
@@ -237,7 +207,8 @@ const Player = (() => {
             }
         } catch (err) {
             console.warn('Video search unavailable');
-
+        } finally {
+            setTrackLoading(false);
         }
         return null;
     }
@@ -248,18 +219,8 @@ const Player = (() => {
     ───────────────────────────────────────────── */
     async function playSong(index) {
         if (index < 0 || index >= playlist.length) return;
-        if (!isReady) {
-            currentIndex = index;
-            updateNowPlaying(playlist[index]);
-            renderQueue();
-            return;
-        }
 
-        if (activeTrack) ytPlayer?.pauseVideo?.();
         finishListen(true);
-        stopProgressTimer();
-        playbackState('loading', 'Finding video…');
-        setPlayBtn(false);
         currentIndex = index;
         const track = playlist[index];
 
@@ -273,7 +234,9 @@ const Player = (() => {
             videoId = await getVideoId(track.query);
             if(playlist[index]!==track||currentIndex!==index)return;
             if (videoId==="unavailable") {
-                unavailable();
+                stopPlayer();
+                const message=document.getElementById("localStatus");
+                if(message)message.textContent="Video lookup unavailable. Open the track on YouTube instead.";
                 return;
             }
             if (!videoId) {
@@ -286,14 +249,8 @@ const Player = (() => {
             playlist[index].status  = 'loaded';
         }
 
-        if (!/^[\w-]{11}$/.test(videoId)) return unavailable();
-        if (document.hidden) {
-            playbackState('waiting','Return to play');
-            return;
-        }
+        if(document.hidden||!/^[\w-]{11}$/.test(videoId))return;
         if (isReady && ytPlayer && ytPlayer.loadVideoById) {
-            document.body.classList.add('has-video');
-            playbackState('ready');
             activeTrack=track;
             ytPlayer.loadVideoById(videoId,track.start||0);
             track.start=0;
@@ -309,7 +266,7 @@ const Player = (() => {
         if (track.videoId || track.status === 'error') return;
         try {
             const id = await getVideoId(track.query);
-            if (id && id!=="unavailable" && playlist[index]===track) {
+            if (id && playlist[index]===track) {
                 playlist[index].videoId = id;
                 playlist[index].status  = 'loaded';
             }
@@ -322,15 +279,13 @@ const Player = (() => {
             const avail = playlist
                 .map((_, i) => i)
                 .filter(i => i !== currentIndex && playlist[i].status !== 'error');
-            if (!avail.length) return playlist[currentIndex]?.status === "error" ? unavailable() : close();
+            if (!avail.length) return;
             next = avail[Math.floor(Math.random() * avail.length)];
         }
         if (next < playlist.length) {
             playSong(next);
-        } else if (playlist[currentIndex]?.status === 'error') {
-            unavailable();
         } else {
-            close();
+            stopPlayer();
         }
     }
 
@@ -340,8 +295,6 @@ const Player = (() => {
 
     function togglePlayPause() {
         if (!ytPlayer) return;
-        if (document.body.dataset.playback === 'waiting') return playSong(currentIndex);
-        if (!activeTrack) return;
         try {
             const state = ytPlayer.getPlayerState();
             if (state === YT.PlayerState.PLAYING) {
@@ -391,10 +344,6 @@ const Player = (() => {
 
         const pct = (cur / dur) * 100;
         const str = `${fmt(cur)} / ${fmt(dur)}`;
-        for (const control of [progressEl(),progressExp()]) {
-            control?.setAttribute('aria-valuenow', Math.round(pct));
-            control?.setAttribute('aria-valuetext', str);
-        }
 
         if (progressBar())    progressBar().style.width    = pct + '%';
         if (progressExpBar()) progressExpBar().style.width = pct + '%';
@@ -461,27 +410,12 @@ const Player = (() => {
         const artist = track.artist || '';
         const image  = track.image  || '';
 
-        // Clear the previous track's position while the provider resolves.
-        for (const bar of [progressBar(), progressExpBar()]) {
-            if (bar) bar.style.width = '0%';
-        }
-        for (const slider of [progressEl(), progressExp()]) {
-            slider?.setAttribute('aria-valuenow', '0');
-            slider?.setAttribute('aria-valuetext', 'Waiting for playback');
-        }
-        for (const clock of [timeEl(), timeExpEl()]) {
-            if (clock) clock.textContent = '0:00 / 0:00';
-        }
-        const thumb = document.querySelector('.pb-progress-exp-thumb');
-        if (thumb) thumb.style.left = '0%';
-
         // Mini bar
         const t = $('pb-now-title');  if (t) t.textContent = title;
         const a = $('pb-now-artist'); if (a) a.textContent = artist;
         const th = $('pb-now-thumb');
         if (th) {
             if (image) {
-                th.onerror = () => th.style.display = 'none';
                 th.src = image;
                 th.style.display = 'block';
             } else {
@@ -497,9 +431,6 @@ const Player = (() => {
         const art = $('pb-exp-art');
         if (art) {
             if (image) {
-                art.classList.remove('arrived');
-                art.onload = () => art.classList.add('arrived');
-                art.onerror = () => art.style.display = 'none';
                 art.src = image;
                 art.style.display = 'block';
             } else {
@@ -507,7 +438,20 @@ const Player = (() => {
             }
         }
 
-        document.dispatchEvent(new CustomEvent("pb-track", {detail: track}));
+        // Blurred background
+        const bg = bgEl();
+        if (bg) {
+            if (image) {
+                bg.style.backgroundImage = `url(${JSON.stringify(image)})`;
+                bg.style.opacity = '1';
+            } else {
+                bg.style.opacity = '0';
+            }
+        }
+
+        // Glow color: let the art carry it
+        // (For dynamic per-art color you'd use a canvas sampler,
+        //  but the static accent is clean and fast)
     }
 
 
@@ -551,21 +495,8 @@ const Player = (() => {
                  <span class="pb-queue-title">${UI.escapeHTML(track.title || track.query || '—')}</span>
                  ${isError ? '<span class="pb-queue-skip">skipped</span>' : ''}`;
 
-            if (track.artist) {
-                const artist = document.createElement('small');
-                artist.textContent = track.artist;
-                item.querySelector('.pb-queue-title').append(artist);
-            }
             if (!isError) {
-                item.tabIndex = 0;
-                item.onkeydown = e => {
-                    if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        item.click();
-                        el.children[i]?.focus();
-                    }
-                };
-                item.addEventListener('click' , () => playSong(i));
+                item.addEventListener('click', () => playSong(i));
             }
 
             el.appendChild(item);
@@ -575,7 +506,7 @@ const Player = (() => {
         requestAnimationFrame(() => {
             const active = el.querySelector('.pb-queue-active');
             if (active) {
-                el.scrollTop = active.offsetTop - el.offsetTop;
+                active.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
             }
         });
     }
@@ -588,12 +519,7 @@ const Player = (() => {
         isExpanded = true;
         const exp = expanded();
         if (!exp) return;
-        for (const sibling of document.querySelectorAll('main,footer,#navbar,#library,#pb-player-bar')) sibling.inert = true;
-        document.body.classList.add('immersive');
-        exp.inert = false;
-        exp.scrollTop = 0;
         exp.classList.add('pb-expanded-open');
-        $('pb-btn-collapse').focus({preventScroll:true});
         exp.setAttribute('aria-hidden', 'false');
         document.body.style.overflow = 'hidden';
 
@@ -608,11 +534,7 @@ const Player = (() => {
         isExpanded = false;
         const exp = expanded();
         if (!exp) return;
-        for (const sibling of document.querySelectorAll('main,footer,#navbar,#library,#pb-player-bar')) sibling.inert = false;
-        document.body.classList.remove('immersive');
-        exp.inert = true;
         exp.classList.remove('pb-expanded-open');
-        document.querySelector('.pb-expand-hint')?.focus({preventScroll:true});
         exp.setAttribute('aria-hidden', 'true');
         document.body.style.overflow = '';
         document.body.classList.remove("large-video");
@@ -636,9 +558,8 @@ const Player = (() => {
        INIT — Wire DOM, start playback
     ───────────────────────────────────────────── */
     function init(tracks) {
-        if (!tracks || !tracks.length) return;
-        if (activeTrack) ytPlayer?.pauseVideo?.();
         finishListen(true);
+        if (!tracks || !tracks.length) return;
 
         // Build playlist
         playlist = tracks.map(t => ({
@@ -648,16 +569,7 @@ const Player = (() => {
         }));
         currentIndex = -1;
         isShuffle    = false;
-        for (const button of [btnShuffle(),btnShuffleExp()]) {
-            button.classList.remove('pb-active');
-            button.setAttribute('aria-pressed','false');
-        }
         isVideoMode  = false;
-
-        playbackState('loading', 'Connecting to YouTube…');
-        updateNowPlaying(playlist[0]);
-        clearTimeout(readyTimer);
-        if (!isReady) readyTimer = setTimeout(unavailable, 15000);
 
         // Show bar
         const b = bar();
@@ -718,16 +630,7 @@ const Player = (() => {
         setBtn(btnShuffleExp, toggleShuffle);
 
         const pExp = progressExp();
-        if (pExp) {
-            pExp.onclick = e => seekTo(e, pExp);
-            progressEl().onkeydown = pExp.onkeydown = e => {
-                if (!ytPlayer?.getDuration || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
-                e.preventDefault();
-                const duration = ytPlayer.getDuration();
-                const next = ytPlayer.getCurrentTime() + (e.key==='ArrowLeft' ? -5 : 5);
-                if (duration) ytPlayer.seekTo(e.key==='Home'?0:e.key==='End'?duration:Math.max(0,Math.min(duration,next)),true);
-            };
-        }
+        if (pExp) pExp.onclick = e => seekTo(e, pExp);
 
         if (btnAudio()) {
             btnAudio().onclick = () => {
@@ -758,12 +661,9 @@ const Player = (() => {
        CLOSE
     ───────────────────────────────────────────── */
     function close() {
-        clearTimeout(readyTimer);
         finishListen(false);
         stopPlayer();
-        if (isExpanded) collapse();
-        playbackState('idle');
-        document.body.classList.remove('has-video');
+        collapse();
 
 
         const b = bar();
@@ -781,9 +681,9 @@ const Player = (() => {
         isVideoMode  = false;
 
         // Reset the visible iframe mount
-        const mount = document.createElement('div');
-        mount.id = 'pb-yt-iframe';
-        $('provider').replaceChildren(mount);
+        const iframe = $('pb-yt-iframe');
+        if (iframe) iframe.innerHTML = '';
+        else {const mount=document.createElement('div');mount.id='pb-yt-iframe';document.body.append(mount)}
     }
 
 
@@ -812,7 +712,19 @@ function initPlayerFromCards() {
             image:  card.querySelector('.track-thumb')?.src                 || '',
         }))
     );
-
+    // Show expand hint once
+    let shown=true;try{shown=localStorage.getItem('pb-expand-shown')}catch{}
+    if (!shown) {
+        const toast = document.createElement('div');
+        toast.style.cssText = 'position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:rgba(108,99,255,0.9);color:white;padding:6px 16px;border-radius:20px;font-size:12px;z-index:901;pointer-events:none;transition:opacity 0.5s;';
+        toast.textContent = '↑ Tap player to expand';
+        document.body.appendChild(toast);
+        setTimeout(() => { 
+            toast.style.opacity = '0';
+            setTimeout(() => toast.remove(), 500);
+            try{localStorage.setItem('pb-expand-shown','1')}catch{}
+        }, 3000);
+        }
 }
 
 window.PlayerBridge = { init: initPlayerFromCards };

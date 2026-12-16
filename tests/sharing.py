@@ -49,11 +49,6 @@ try:
         assert rec['token'] in backup.read_text()
         p=recipient=visit(b,path)
         see('Evening')
-        if os.getenv("PB_CAPTURE"):
-            for w,h in [(390,844),(1440,900),(768,1024),(360,800),(1280,800)]:
-                p.set_viewport_size(dict(width=w,height=h))
-                p.screenshot(path=f"screenshots/before/{w}-dark-shared.jpg")
-            p.set_viewport_size(dict(width=375,height=812))
         assert not p.evaluate('document.documentElement.scrollWidth>innerWidth')
         assert rec['token'] not in p.content() and 'Unrelated' not in p.content()
         click('Open playlist');see('Band - Synthetic')
@@ -71,10 +66,10 @@ try:
         p.wait_for_function("window.played==='12345678901'")
         assert p.evaluate("()=>{const b=document.querySelector('iframe#pb-yt-iframe').getBoundingClientRect();return b.width>=200&&b.height>=200&&b.x>=0&&b.bottom<=innerHeight}")
         print("PASS shared playback handoff and visible mobile iframe with a player double")
-        p.goto(url);click('My Library');click('Morning');click('My Library');p.locator('summary',has_text='Manage').click();click('My Shares')
+        p.goto(url);click('My Library');click('Morning');click('My Library');click('My Shares')
         p.locator('input[type=file]').set_input_files(backup);see('Open shared page')
         click('Rotate key');p.wait_for_function("async t=>(await (await import('/storage.js')).all('shareKeys'))[0].token!==t",arg=rec['token'])
-        p=owner;click('My Library');p.locator('summary',has_text='Manage').click();click('My Shares');see('Management key invalid or rotated.')
+        p=owner;click('My Library');click('My Shares');see('Management key invalid or rotated.')
         p=recipient
         click('Edit public details');see('Cloud sharing ready')
         p.get_by_label('Public title').fill('Updated crate')
@@ -109,7 +104,7 @@ try:
         assert len(interrupted)==2 and len(set(interrupted))==1 and keys()[0]['id']==interrupted[0]
         click("My Library");click("Personal mix");click("Edit details")
         p.get_by_placeholder("Playlist name").fill("Renamed mix");click("Save");see("Renamed mix")
-        click("My Library");p.locator('summary',has_text='Manage').click();click("My Shares");see("Your local collection has changed since it was published.")
+        click("My Library");click("My Shares");see("Your local collection has changed since it was published.")
         click("Update from local");see("Cloud sharing ready");click("Update shared collection")
         see("Open shared page");assert keys()[0]['revision']==2
         click("My Library");p.get_by_label("Select Renamed mix",exact=True).check();click("Share selected");see("Cloud sharing ready")

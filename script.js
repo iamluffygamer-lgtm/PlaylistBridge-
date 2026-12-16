@@ -60,6 +60,8 @@ function init() {
         if (e.key === 'Escape') el.suggestionBox?.classList.add('hidden');
     });
 
+    el.input.focus();
+
     el.platformBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
             el.platformBtns.forEach(b => b.classList.remove('selected'));
@@ -152,7 +154,6 @@ let conversion=0;
 async function handleGenerate(isAutoLoad = false) {
     if (isProcessing) return;
 
-    el.input.dispatchEvent(new Event('playlistfill'));
     const rawText = el.input.value.trim();
     if (!rawText) { showStatus('Please paste a list or artist name.', 'error'); return; }
 
@@ -265,11 +266,12 @@ async function fetchMetadataAndRender(rawQuery) {
         }
     } catch (e) {
         console.warn('iTunes fetch failed for:', rawQuery);
-    }
-    // Match the composer and autocomplete convention. Keep hyphenated names intact.
-    if (!artist) {
-        const parts = rawQuery.split(/\s+[-–—]\s+/);
-        if (parts.length === 2) [title, artist] = parts.map(part => part.trim());
+        // Fallback: parse from "Artist - Title" notation
+        const parts = rawQuery.split(/[-–]/);
+        if (parts.length > 1) {
+            artist = parts[0].trim();
+            title  = parts.slice(1).join('–').trim();
+        }
     }
 
     return { info:{...info,inputLabel:rawQuery},
@@ -417,9 +419,7 @@ function initV13Features() {
     el.exampleBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
             const type = e.currentTarget.dataset.example;
-            if (el.input.value.trim() && !confirm('Replace the current list with this sample?')) return;
             el.input.value = exampleData[type] || '';
-            el.input.dispatchEvent(new Event('input'));
             el.input.focus();
         });
     });
@@ -562,10 +562,41 @@ function fillSuggestion(songText) {
     const end    = nextNL === -1 ? val.length : nextNL;
     el.input.value = val.substring(0, start) + songText + val.substring(end);
     el.suggestionBox.classList.add('hidden');
-    el.input.dispatchEvent(new Event('playlistfill'));
     el.input.focus();
     const pos = start + songText.length;
     el.input.setSelectionRange(pos, pos);
+}
+
+// ─── FIREBASE: PLAYLIST COUNTER ───
+window.addEventListener('firebase-ready', loadPlaylistCounter);
+
+function animateCounter(element, newValue) {
+    const duration = 500;
+    const startValue = element.textContent === '...' ? 0 : parseInt(element.textContent.replace(/,/g, ''), 10) || 0;
+    const change = newValue - startValue;
+    if (change === 0) { element.textContent = newValue.toLocaleString(); return; }
+    let startTime = null;
+    function step(timestamp) {
+        if (!startTime) startTime = timestamp;
+        const progress   = timestamp - startTime;
+        const percentage = Math.min(progress / duration, 1);
+        const easeOut    = percentage * (2 - percentage);
+        element.textContent = Math.floor(startValue + change * easeOut).toLocaleString();
+        if (progress < duration) requestAnimationFrame(step);
+        else element.textContent = newValue.toLocaleString();
+    }
+    requestAnimationFrame(step);
+}
+
+async function loadPlaylistCounter() {
+    try {
+        if (!window.firebaseDb) return;
+        const snap = await window.firebaseGetDoc(window.firebaseDoc(window.firebaseDb, 'stats', 'global'));
+        if (snap.exists()) {
+            const countEl = document.getElementById('playlistCount');
+            if (countEl && Number.isSafeInteger(snap.data().playlistCount)) animateCounter(countEl, snap.data().playlistCount);
+        }
+    } catch (e) { console.error('Failed to load counter:', e); }
 }
 
 // ─── FIREBASE: COMMUNITY PLAYLISTS ───
@@ -613,7 +644,7 @@ async function openPlaylist(playlistId) {
     if (!window.firebaseDb) return;
     closeModal();
     el.input.value = '⏳ Loading community playlist…';
-    document.getElementById('workspace').scrollTo({top:0});
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
         const ref  = window.firebaseDoc(window.firebaseDb, 'playlists', playlistId);
         const snap = await window.firebaseGetDoc(ref);
@@ -749,7 +780,6 @@ function initListenAgain() {
     const title   = document.getElementById('laTitle');
     const time    = document.getElementById('laTime');
 
-    art.onerror = () => art.style.display = 'none';
     if (data.art) { art.src = data.art; art.style.display = 'block'; }
     else art.style.display = 'none';
     title.textContent = data.title || `${data.songs.length} songs`;

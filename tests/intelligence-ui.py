@@ -13,13 +13,8 @@ try:
         p.wait_for_selector(".track-card[data-local]")
         click("Save to Library");p.get_by_placeholder("Playlist name").fill("Sad private words")
         p.get_by_placeholder("Description").fill("private note")
-        click("Save");p.locator("#library summary",has_text="More").click();click("Contribute")
+        click("Save");click("Contribute")
         see("Atlas — Lantern")
-        if os.getenv("PB_CAPTURE"):
-            for w,h in [(390,844),(1440,900),(768,1024),(360,800),(1280,800)]:
-                p.set_viewport_size(dict(width=w,height=h))
-                p.screenshot(path=f"screenshots/before/{w}-dark-consent.jpg")
-            p.set_viewport_size(dict(width=375,height=812))
         assert not requests
         click("Contribute now");see("active")
         assert len(requests)==1
@@ -30,7 +25,7 @@ try:
         p.get_by_label("Allow automatic updates",exact=False).check()
         p.wait_for_function("async()=> (await (await import('/storage.js')).get('settings','prefs')).notice===2")
         assert len(requests)==1
-        click("My Library");click("Sad private words");p.locator("#library summary",has_text="More").click();click("Contribute")
+        click("My Library");click("Sad private words");click("Contribute")
         p.get_by_label("Update this contribution on edits",exact=False).check()
         click("Contribute now")
         see("Duplicate suppressed")
@@ -64,9 +59,7 @@ try:
         p.on("request",lambda r:queries.append(r.post_data_json) if r.url.endswith("/recommendations/extend") else None)
         for mode in ["Playlist Radio","Smart Extend","Smart Shuffle","Radio"]:
             click("My Library");click("Sad private words")
-            if mode.startswith("Smart"):p.locator("summary",has_text="Recommendations").click()
             if mode=="Radio":
-                p.locator("article.song").filter(has_text="Demo 500").locator(".actions > summary").click()
                 p.locator("article.song").filter(has_text="Demo 500").get_by_role("button",name="Radio",exact=True).click()
             else:click(mode)
             click("Similar Songs");see("▶ Demo 501")

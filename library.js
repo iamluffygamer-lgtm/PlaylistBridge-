@@ -403,19 +403,6 @@ function edited(p) {
       notice("Music saved. Check Contributions for status.", true),
     );
 }
-function actions(label, ...items) {
-  return node("details", "actions", node("summary", "", label), row(...items));
-}
-document.addEventListener("pb-track", event => {
-  const t = event.detail;
-  // Embed thumbnails can be displayed but only approved artwork is portable.
-  $("nowLike")?.replaceChildren(heart({
-    ...t,
-    title: t.title || t.query,
-    image: art(t.image),
-    videoId: t.videoId || "",
-  }));
-});
 function library() {
   const selected = new Set(),
     grid = node("div", prefs.list ? "stack" : "collection"),
@@ -432,14 +419,13 @@ function library() {
   let q = "";
   const body = view(
     "My Library",
-    txt("Saved on this device. Export a backup to move your music."),
     row(
       btn("+ Create", () => form(), "primary"),
       btn("Folders", openFolders),
-      actions("Manage", btn("Import", importer),
+      btn("Import", importer),
       btn("Backup", () => backup(selected.size ? chosen() : lists)),
       btn("Trash", trash),
-      btn("My Shares", mine)),
+      btn("My Shares", mine),
     ),
   );
   if (
@@ -447,7 +433,6 @@ function library() {
     Date.now() - (prefs.backup || 0) > prefs.remind * 86400000
   )
     body.append(txt("Backup due. Save a copy outside this browser."));
-  body.classList.add("library-view");
   if (!lists.length) {
     body.append(
       heading("Your music. Your rules."),
@@ -519,7 +504,7 @@ function library() {
         library();
       }),
     ),
-    node("div", "line bulk",
+    row(
       btn("Share selected", () => publish("collection", need())),
       btn("Merge", () =>
         form(
@@ -670,9 +655,7 @@ function songRow(t, action, ...controls) {
           .join(" · "),
       ),
     ),
-    ...(typeof controls[0] === "function"
-      ? controls[0](heart(t), links)
-      : [row(heart(t), ...controls, links)]),
+    row(heart(t), ...controls, links),
   );
 }
 function exportMenu(p) {
@@ -706,7 +689,6 @@ function edit(p, isLikes = false, keep = false) {
     rows = node("div", "stack"),
     target = select("Copy destination", targets(p.id)),
     body = view(p.title);
-  body.classList.add("record");
   let shown = ts,
     q = "",
     limit = 60,
@@ -760,17 +742,11 @@ function edit(p, isLikes = false, keep = false) {
       let r = songRow(
         t,
         () => play(shown.slice(j), p.id),
-        (like, links) => {
-          const tools = actions("Options",
-            btn("Radio", () => discover([t], null, "Song Radio")),
-            links,
-          );
-          tools.firstChild.setAttribute("aria-label", "Options for " + t.title);
-          return [like, c, tools];
-        },
+        c,
+        btn("Radio", () => discover([t], null, "Song Radio")),
       );
       if (!isLikes) {
-        r.querySelector(".actions > .line").append(
+        r.append(
           row(
             ...(sort.selectedIndex || q
               ? []
@@ -836,11 +812,11 @@ function edit(p, isLikes = false, keep = false) {
     const size = select("Extend by", ["5", "10", "25", "50"]),
       dups = ts.length - unique(ts).length;
     body.append(
-      node("div", "line playlist-actions",
+      row(
         btn("+ Search", () => lookup("", (x) => append(p, [x]))),
         btn("Edit details", () => form(p)),
         btn("Share playlist", () => publish("playlist", [p])),
-        actions("More", btn("Contribute", () => intel.preview(p)),
+        btn("Contribute", () => intel.preview(p)),
         btn("Duplicate", () =>
           form({
             ...p,
@@ -851,7 +827,7 @@ function edit(p, isLikes = false, keep = false) {
             folderId: p.folderId,
           }),
         ),
-        btn("Delete", () => remove([p]))),
+        btn("Delete", () => remove([p])),
         undo.length ? btn("Undo", () => update(undo.at(-1), "undo")) : null,
         redo.length ? btn("Redo", () => update(redo.at(-1), "redo")) : null,
         dups
@@ -861,7 +837,7 @@ function edit(p, isLikes = false, keep = false) {
             )
           : null,
       ),
-      actions("Recommendations",
+      row(
         size,
         btn("Smart Extend", () => discover(ts, p, "Smart Extend", +size.value)),
         btn("Smart Shuffle", () =>
@@ -871,7 +847,7 @@ function edit(p, isLikes = false, keep = false) {
     );
   }
   body.append(
-    actions("Organize & export", exportMenu(p),
+    exportMenu(p),
     row(
       filterBox((s) => {
         q = s;
@@ -914,11 +890,9 @@ function edit(p, isLikes = false, keep = false) {
           chosen();
           return update(ts.filter((t) => !selected.has(t.id)));
         }),
-    )),
+    ),
     rows,
   );
-  const toolbar = body.querySelector(".playlist-actions");
-  if (!isLikes && toolbar) toolbar.append(...body.querySelectorAll(":scope > .actions"));
   draw();
 }
 function lookup(initial, choose) {
