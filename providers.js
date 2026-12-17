@@ -52,7 +52,12 @@ async function itunes(term, signal, refresh = false, cache = true) {
         ]).catch(() => {});
       return tracks;
     } catch (e) {
-      if (old && old.time > Date.now() - 7 * 86400000 && !signal.aborted)
+      if (
+        !refresh &&
+        old &&
+        old.time > Date.now() - 7 * 86400000 &&
+        !signal.aborted
+      )
         return old.tracks;
       throw e;
     } finally {

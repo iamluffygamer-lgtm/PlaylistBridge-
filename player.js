@@ -174,6 +174,10 @@ const Player = (() => {
     function onYTError(e) {
         finishListen(false);
         console.warn('YT player error:', e.data, 'for track index', currentIndex);
+        if (playlist.length === 1) {
+            const message = document.getElementById("localStatus");
+            if (message) message.textContent = "Playback unavailable. Try another song or open a provider link.";
+        }
         if (currentIndex >= 0) {
             playlist[currentIndex].status = 'error';
         }
@@ -222,6 +226,14 @@ const Player = (() => {
 
         finishListen(true);
         currentIndex = index;
+        if (station && playlist.length - index <= 3) {
+            const active = station;
+            active.next(playlist).then(batch => {
+                if (active !== station || !batch.length) return;
+                playlist.push(...batch.map(t => ({...t, status: t.videoId ? 'loaded' : 'pending'})));
+                renderQueue();
+            });
+        }
         const track = playlist[index];
 
         // Update UI immediately with known metadata
@@ -242,6 +254,12 @@ const Player = (() => {
             if (!videoId) {
                 playlist[index].status = 'error';
                 renderQueue();
+                if (playlist.length === 1) {
+                    stopPlayer();
+                    const message = document.getElementById("localStatus");
+                    if (message) message.textContent = "No playable match. Try another song or open a provider link.";
+                    return;
+                }
                 playNext();
                 return;
             }
@@ -266,7 +284,7 @@ const Player = (() => {
         if (track.videoId || track.status === 'error') return;
         try {
             const id = await getVideoId(track.query);
-            if (id && playlist[index]===track) {
+            if (id && id !== 'unavailable' && playlist[index]===track) {
                 playlist[index].videoId = id;
                 playlist[index].status  = 'loaded';
             }
@@ -557,7 +575,14 @@ const Player = (() => {
     /* ─────────────────────────────────────────────
        INIT — Wire DOM, start playback
     ───────────────────────────────────────────── */
-    function init(tracks) {
+    let station = null;
+    function stopRadio() {
+        station?.cancel();
+        station = null;
+    }
+    function init(tracks, radio = null) {
+        stopRadio();
+        station = radio;
         finishListen(true);
         if (!tracks || !tracks.length) return;
 
@@ -661,6 +686,7 @@ const Player = (() => {
        CLOSE
     ───────────────────────────────────────────── */
     function close() {
+        stopRadio();
         finishListen(false);
         stopPlayer();
         collapse();
@@ -690,7 +716,7 @@ const Player = (() => {
     /* ─────────────────────────────────────────────
        PUBLIC
     ───────────────────────────────────────────── */
-    return { init, close };
+    return { init, close, stopRadio };
 
 })();
 

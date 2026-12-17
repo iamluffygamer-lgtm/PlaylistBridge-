@@ -1,4 +1,22 @@
-import { taxonomy } from "./classification.js";
+import {
+  calendar,
+  DAY,
+  taste,
+  seeds,
+  choose,
+  clusters,
+  allowed,
+  continuation,
+} from "./discovery.js";
+const daily = "Discover Daily",
+  weekly = "Discover Weekly",
+  single = "Song of the Day",
+  mixes = "Daily Mixes",
+  quick = "Quick discovery",
+  artistsView = "New artists",
+  back = "Rediscover";
+const archiveId = "discovery-v1";
+import { classify, taxonomy } from "./classification.js";
 import {
   community,
   combine,
@@ -158,6 +176,21 @@ async function load() {
   if (id !== loaded) return;
   [lists, likes, historyRows, prefs, folders] = values;
   prefs = prefs || {};
+  if (prefs.private || !prefs.continueRadio) Player.stopRadio();
+  const slot = $("dailySlot");
+  if (slot) {
+    slot.replaceChildren();
+    slot.hidden = true;
+    if (
+      !prefs.private &&
+      !prefs.off &&
+      (likes.length || historyRows.length || lists.some((l) => l.tracks.length))
+    ) {
+      slot.hidden = false;
+      for (const name of [daily, single, back])
+        slot.append(btn(name, () => selection(name), "example-chip"));
+    }
+  }
   historyRows.sort((a, b) => b.time - a.time);
   syncLikes();
 }
@@ -583,7 +616,7 @@ async function trash() {
       ),
     );
 }
-function play(ts, playlistId = null, start = 0) {
+function play(ts, playlistId = null, start = 0, station = null) {
   if (!ts.length) throw Error("No songs to play");
   Player.init(
     ts.map((t, i) => ({
@@ -592,6 +625,7 @@ function play(ts, playlistId = null, start = 0) {
       playlistId,
       start: i ? 0 : start,
     })),
+    station,
   );
 }
 function shuffle(ts) {
@@ -614,7 +648,23 @@ function heart(t) {
   let b = btn(
     isLiked(t) ? "♥" : "♡",
     async () => {
-      await commit([[L, isLiked(t) ? key(t) : { ...track(t), id: key(t) }]]);
+      const adding = !isLiked(t);
+      await commit([[L, !adding ? key(t) : { ...track(t), id: key(t) }]]);
+      if (
+        adding &&
+        [
+          daily,
+          weekly,
+          single,
+          mixes,
+          artistsView,
+          quick,
+          back,
+          "Discovery history",
+        ].includes(page) &&
+        !root.hidden
+      )
+        await record("like " + page, { name: "Liked discovery", tracks: [t] });
       if (page === "Liked Songs" && !root.hidden) liked();
     },
     "heart",
@@ -969,6 +1019,7 @@ async function discover(
     : "";
   body.append(
     heading(mode),
+    discoveryNav(),
     txt(
       context ||
         "Your preferences stay here. Individual artist or genre searches go to Apple via Netlify.",
@@ -976,7 +1027,7 @@ async function discover(
     row(
       btn("For You", () => discover()),
       btn("Community discovery", intel.discover),
-      btn("Discover Daily", () => again("Discover Daily")),
+
       btn("Similar Artists", () => again("Similar Artists")),
       btn("Surprise Me", () => again("Surprise Me")),
       btn("Refresh", () => again(mode, true)),
@@ -1144,6 +1195,14 @@ async function discover(
             new Set([...lists.flatMap((p) => p.tracks), ...likes].map(key)),
           ),
         );
+        if (pool.length && !prefs.off) {
+          const graphRows = pool.slice();
+          body.append(
+            btn("Explore new artist credits from these connections", () =>
+              selection(artistsView, false, graphRows),
+            ),
+          );
+        }
         if (seed.length > 1 && data.groups.length) {
           const covered = data.groups.filter((g) => g.rows.length).length;
           const links = data.groups.filter((g) =>
@@ -1204,7 +1263,7 @@ async function discover(
       ...(prefs.off ? [] : [...lists.flatMap((p) => p.tracks), ...likes]),
     ],
     prefs,
-    mode === "Discover Daily" ? new Date().toISOString().slice(0, 10) : "",
+    "",
     mode === "Similar Artists",
   );
   if (mode === "Surprise Me") results = shuffle(results).slice(0, 1);
@@ -1274,7 +1333,7 @@ async function discover(
   body.append(
     heading("Recommended Songs · " + ts.length),
     row(
-      btn("▶ Play radio", () => play(ts), "primary"),
+      btn("▶ Play radio", () => radio(ts), "primary"),
       target,
       btn("Add all " + ts.length, () => accept(find(target.value), ts)),
       btn("Save as new", () => form(create(mode, ts))),
@@ -1328,14 +1387,18 @@ async function discover(
         () => play([t]),
         btn("Add", () => accept(find(target.value), [t])),
         btn("More like this", () => discover([t], null, "Song Radio")),
-        btn("Not interested", async () => {
-          await settings({ disliked: [...(prefs.disliked || []), key(t)] });
-          again();
-        }),
-        btn("Hide artist", async () => {
-          await settings({ hidden: [...(prefs.hidden || []), norm(t.artist)] });
-          again();
-        }),
+        !prefs.private &&
+          btn("Not interested", async () => {
+            await settings({ disliked: [...(prefs.disliked || []), key(t)] });
+            again();
+          }),
+        !prefs.private &&
+          btn("Hide artist", async () => {
+            await settings({
+              hidden: [...(prefs.hidden || []), norm(t.artist)],
+            });
+            again();
+          }),
       ),
     );
     body.append(item);
@@ -1720,6 +1783,18 @@ async function privacy() {
         return privacy();
       await settings({ [k]: +n.value });
       await prune();
+      const saved = await get(S, archiveId);
+      if (
+        saved?.entries.some(
+          (e) => e.time < Date.now() - (prefs.retention || 30) * DAY,
+        )
+      ) {
+        const cleaned = await archive();
+        await write(
+          [[S, { ...cleaned, rev: uid() }]],
+          [[S, archiveId, cleaned.rev]],
+        ).catch(() => {});
+      }
       privacy();
     });
     body.append(row(s, n));
@@ -1737,8 +1812,18 @@ async function privacy() {
       btn("Clear history", () => clearHistory(privacy)),
       danger("Reset taste & recommendations", () =>
         settings(
-          { artists: [], genres: [], hidden: [], disliked: [], accepted: [] },
-          [[R, null]],
+          {
+            artists: [],
+            genres: [],
+            hidden: [],
+            disliked: [],
+            accepted: [],
+            languages: [],
+          },
+          [
+            [R, null],
+            [S, "discovery-v1"],
+          ],
         ),
       ),
       danger("Clear search cache", () => commit([[R, null]])),
@@ -1819,6 +1904,16 @@ ready = (async () => {
     safe(async (names) => {
       if (names.length === 1 && names[0] === R) return;
       await load();
+      if (names.includes(S) && !root.hidden) {
+        root.dispatchEvent(new Event("filter-discovery"));
+        if (
+          [daily, weekly, single, mixes, artistsView, quick, back].includes(
+            page,
+          ) &&
+          !root.querySelector("article")
+        )
+          notice("Settings or discoveries changed. Reopen to refresh.");
+      }
       if (names.includes(P) && names.includes(H) && names.includes(S)) {
         location.reload();
         return;
@@ -1837,6 +1932,18 @@ ready = (async () => {
     await write([[S, prefs]]);
   }
   await prune();
+  const saved = await get(S, archiveId);
+  if (
+    saved?.entries.some(
+      (e) => e.time < Date.now() - (prefs.retention || 30) * DAY,
+    )
+  ) {
+    const cleaned = await archive();
+    await write(
+      [[S, { ...cleaned, rev: uid() }]],
+      [[S, archiveId, cleaned.rev]],
+    ).catch(() => {});
+  }
   if ((await all(R)).some((v) => v.time < Date.now() - 604800000))
     await write([[R, { before: Date.now() - 604800000 }]]);
   await load();
@@ -1884,4 +1991,588 @@ for (const id of ["shareBtn", "publishBtn"]) {
     },
     true,
   );
+}
+
+// Discovery snapshots are independent of the provider cache and portable backups.
+const recording = () => canRecord(prefs);
+async function archive() {
+  const store = (await get(S, archiveId)) || {
+    id: archiveId,
+    entries: [],
+    counts: {},
+  };
+  store.entries = store.entries.filter(
+    (e) => e.time > Date.now() - (prefs.retention || 30) * DAY,
+  );
+  return store;
+}
+async function record(event, entry, store, revision = prefs.rev) {
+  if (!recording()) return;
+  store ??= await archive();
+  if (entry) store.entries.unshift({ ...entry, time: Date.now() });
+  // A burst of feedback must not evict the current daily or weekly selection.
+  const periods = new Set();
+  store.entries = store.entries
+    .filter((e, index) => {
+      const first = e.period && !periods.has(e.period);
+      periods.add(e.period);
+      return index < 120 || first;
+    })
+    .slice(0, 150);
+  store.counts[event] = (store.counts[event] || 0) + 1;
+  await write(
+    [[S, { ...store, rev: uid() }]],
+    [
+      [S, archiveId, store.rev],
+      [S, "prefs", revision],
+    ],
+  );
+}
+function radio(ts) {
+  play(
+    ts,
+    null,
+    0,
+    prefs.continueRadio && !prefs.private
+      ? continuation(
+          ts,
+          () => prefs,
+          search,
+          (tracks) =>
+            record("continuation", {
+              name: "Radio continuation",
+              tracks,
+            }).catch(() => {}),
+        )
+      : null,
+  );
+  if (recording())
+    return record("radio", { name: "Radio", tracks: ts.slice(0, 40) });
+}
+function discoveryNav() {
+  const more = node(
+    "details",
+    "",
+    node("summary", "", "Radio & Hidden Gems"),
+    txt(
+      "Choose a song or playlist for community options. Hidden Gems requires available PlaylistBridge observations. Popularity refers only to those observations.",
+    ),
+  );
+  if (!prefs.off) {
+    if (likes.length)
+      more.append(
+        btn("Liked songs radio", () => discover(likes, null, "Playlist Radio")),
+      );
+    const moods = new Map();
+    for (const list of lists)
+      for (const { category } of classify(list.title).labels) {
+        if (
+          !taxonomy.some((t) => t.dimension === "mood" && t.name === category)
+        )
+          continue;
+        moods.set(
+          category,
+          unique([...(moods.get(category) || []), ...list.tracks]).filter((t) =>
+            allowed(t, prefs),
+          ),
+        );
+      }
+    for (const [mood, songs] of moods)
+      if (songs.length)
+        more.append(
+          btn(mood + " radio · based on playlist titles", () =>
+            discover(songs, null, "Playlist Radio"),
+          ),
+        );
+    const seed = [...likes, ...lists.flatMap((l) => l.tracks)].find((t) =>
+      allowed(t, prefs),
+    );
+    if (seed)
+      more.append(
+        btn("Community options for " + seed.title, () =>
+          discover([seed], null, "Song Radio"),
+        ),
+      );
+  }
+  return node(
+    "div",
+    "stack",
+    row(
+      ...[daily, weekly, single, mixes, back, artistsView, quick].map((s) =>
+        btn(s, () => selection(s)),
+      ),
+      btn("Discovery history", () => past()),
+      btn("Discovery settings", preferences),
+    ),
+    more,
+  );
+}
+async function selection(name, refresh = false, connections = null) {
+  const body = view(name, discoveryNav()),
+    signal = abort.signal,
+    p = prefs,
+    now = Date.now(),
+    week = name === weekly,
+    dateKey = calendar(now, week);
+  const store = await archive();
+  if (signal.aborted) return;
+  const entries = store.entries;
+  const ctx = taste(lists, likes, historyRows, p, week);
+  if (!p.off && name === back)
+    ctx.local = unique([
+      ...ctx.local,
+      ...entries.filter((e) => e.name === "Accepted").flatMap((e) => e.tracks),
+    ]);
+  const id = JSON.stringify([name, dateKey, !!p.off]);
+  const snapshot = entries.find((e) => e.period === id);
+  const cached = snapshot?.tracks.some((t) => allowed(t, p)) ? snapshot : null;
+  const show = (entry) => {
+    if (signal.aborted) return;
+    body.append(
+      row(
+        btn(name === single ? "Replace song" : "Refresh selection", () =>
+          selection(name, true),
+        ),
+        btn("Previous selections", () => past(name)),
+      ),
+    );
+    if (!entry.personal && name !== back)
+      body.append(
+        txt(
+          "General discovery · Set favourite artists or genres in Discover to personalize.",
+        ),
+      );
+    if (!navigator.onLine)
+      body.append(
+        txt("Offline · Playback and new searches need a connection."),
+      );
+    if (!recording())
+      body.append(txt("History paused. New selections won’t be stored."));
+    const visible = entry.tracks.filter((t) => allowed(t, prefs));
+    if (!visible.length) {
+      body.append(
+        txt("No eligible tracks. Try refreshing or changing your preferences."),
+      );
+      return;
+    }
+    if (name === mixes) {
+      const parts = clusters(visible);
+      if (!parts.length)
+        body.append(
+          txt(
+            "No groups of three matching songs yet. Try another search or save more music.",
+          ),
+        );
+      for (const part of parts) body.append(collection(part));
+    } else if (name === artistsView) {
+      body.append(
+        txt(
+          "Provisional recording credits. Names may be shared by different artists.",
+        ),
+      );
+      for (const t of visible.slice(0, 10))
+        body.append(collection({ name: t.artist, tracks: [t] }, false, true));
+    } else body.append(collection(entry, name === quick));
+  };
+  if (cached && !refresh && !connections && name !== quick) {
+    show(cached);
+    return record("open " + name, null, store, p.rev);
+  }
+  if (name === back) {
+    if (p.off) {
+      body.append(
+        txt("Turn on personalization to revisit tracks from your library."),
+      );
+      return;
+    }
+    const recent = new Set(
+      historyRows
+        .filter((h) => h.time > now - (p.windowDays || 30) * DAY)
+        .map((h) => key(h.track)),
+    );
+    body.append(
+      txt(
+        "From your library and history · No recorded play in the last " +
+          (p.windowDays || 30) +
+          " days. Listening records may be incomplete.",
+      ),
+    );
+    return show({
+      name,
+      tracks: ctx.local.filter((t) => !recent.has(key(t))).slice(0, 40),
+    });
+  }
+  const terms = connections ? [] : seeds(ctx, dateKey);
+  const status = txt(
+    "Searching Apple via Netlify for " + terms.join(" and ") + "…",
+  );
+  body.append(status);
+  let pool = connections || [],
+    failed = false;
+  for (const term of terms) {
+    if (!navigator.onLine) {
+      failed = true;
+      break;
+    }
+    try {
+      pool.push(...(await search(term, signal, refresh, !p.private && !p.off)));
+    } catch {
+      failed = true;
+    }
+    if (signal.aborted) return;
+    if (prefs.rev !== p.rev) {
+      status.textContent =
+        "Preferences changed. Reopen the selection to refresh.";
+      return;
+    }
+  }
+  status.textContent = failed
+    ? "Search unavailable or incomplete. Showing available results. Refresh to retry."
+    : connections
+      ? "Based on the selected community connections."
+      : "Apple search · " + terms.join(", ");
+  if (failed && cached) {
+    show(cached);
+    return record("provider failure", null, store, p.rev);
+  }
+  const prior = entries.filter(
+    (e) =>
+      e.name === name && (name === artistsView || e.personal === ctx.personal),
+  );
+  if (name === quick)
+    prior.unshift(
+      ...entries
+        .filter((e) => e.name === "Skipped" && calendar(e.time) === dateKey)
+        .slice(0, 3),
+    );
+  const size =
+    name === single
+      ? 1
+      : week
+        ? p.weekSize || 35
+        : name === daily
+          ? p.daySize || 20
+          : 60;
+  if (name === artistsView) {
+    const seen = new Set(
+      [...ctx.local, ...prior.flatMap((e) => e.tracks)].map((t) =>
+        norm(t.artist),
+      ),
+    );
+    pool = pool.filter((t) => !seen.has(norm(t.artist)));
+    ctx.local = [];
+  }
+  const result = choose(
+    pool,
+    ctx,
+    p,
+    [
+      ...prior.slice(0, week ? 4 : 7),
+      ...(!p.off
+        ? entries
+            .filter(
+              (e) =>
+                e.time > now - 7 * DAY &&
+                ["Accepted", "Liked discovery", "Saved discovery"].includes(
+                  e.name,
+                ),
+            )
+            .slice(0, 10)
+        : []),
+    ],
+    dateKey + (refresh ? now : ""),
+    size,
+  );
+  const entry = {
+    name,
+    period: connections ? undefined : id,
+    personal: ctx.personal || !!connections,
+    ...result,
+  };
+  if (name === artistsView) {
+    const names = new Set();
+    entry.tracks = entry.tracks
+      .filter((t) => !names.has(norm(t.artist)) && names.add(norm(t.artist)))
+      .slice(0, 10);
+    delete entry.reasons;
+  }
+  show(entry);
+  await record(
+    failed ? "provider failure" : "generate " + name,
+    entry.tracks.length ? entry : null,
+    store,
+    p.rev,
+  );
+}
+function collection(entry, one = false, artist = false) {
+  const { name, tracks, reasons } = entry;
+  let ts = tracks.filter((t) => allowed(t, prefs));
+  const box = node("section", "stack", heading(name)),
+    area = node("div", "stack");
+  const target = select("Destination playlist", [
+    ["", "Choose playlist"],
+    ...lists.map((l) => [l.id, l.title]),
+  ]);
+  async function saveSongs(songs, newList) {
+    if (!songs.length) return;
+    if (newList) await save(create(name, songs));
+    else await append(find(target.value), songs);
+    await record(
+      "playlist save " +
+        ([daily, weekly, mixes, single].includes(name) ? name : "other"),
+      { name: "Saved discovery", tracks: songs },
+    );
+  }
+  const controls = row(
+    btn("Play", () => play(ts)),
+    btn("Shuffle", () => play(shuffle(ts))),
+    btn("Start radio", () => radio(ts)),
+    btn("Save mix", () => saveSongs(ts, true)),
+  );
+  if (!one && !artist) box.append(controls);
+  box.append(target, area);
+  const draw = () => {
+    area.replaceChildren();
+    ts = ts.filter((t) => allowed(t, prefs));
+    if (!ts.length) {
+      area.append(txt("No more songs in this selection."));
+      controls.hidden = true;
+      return;
+    }
+    for (const t of one ? ts.slice(0, 1) : ts) {
+      const next = () => {
+        ts = ts.filter((x) => x !== t);
+        draw();
+      };
+      const feedback = async (event, k, v) => {
+        if (!prefs.private) {
+          if (k)
+            await settings({
+              [k]: [...new Set([...(prefs[k] || []), v])].slice(-500),
+            });
+          await record(event, { name: event, tracks: [t] });
+        }
+        if (k === "hidden" || k === "disliked")
+          root.dispatchEvent(new Event("filter-discovery"));
+        if (one || k === "hidden" || k === "disliked") next();
+        else notice("Preference saved");
+      };
+      const skip = btn("Skip", () => feedback("Skipped"));
+      const song = songRow(
+        t,
+        async () => {
+          play([t]);
+          await record(
+            "play " +
+              ([daily, weekly, mixes, single].includes(name) ? name : "other"),
+          );
+        },
+        btn("Save", () => saveSongs([t], true)),
+        btn("Add to playlist", () => saveSongs([t], false)),
+        btn("Similar Songs", () => discover([t], null, "Song Radio")),
+        artist &&
+          btn("Artist radio", () => discover([t], null, "Artist Radio")),
+        artist &&
+          !prefs.private &&
+          btn("Favourite artist", () =>
+            feedback("Favourite artist", "artists", t.artist),
+          ),
+        one && skip,
+        !prefs.private &&
+          btn("More Like This", () =>
+            feedback("Accepted", "accepted", t.artist),
+          ),
+        !prefs.private &&
+          btn("Not interested", () => feedback("Rejected", "disliked", key(t))),
+        !prefs.private &&
+          t.artist &&
+          btn("Hide artist", () =>
+            feedback("Hidden", "hidden", norm(t.artist)),
+          ),
+        btn("Share song", async () => {
+          const text =
+            t.title +
+            " — " +
+            t.artist +
+            " " +
+            getSearchLink(t.artist + " " + t.title, "youtube");
+          if (navigator.share) await navigator.share({ text });
+          else {
+            await navigator.clipboard.writeText(text);
+            notice("Song link copied");
+          }
+        }),
+      );
+      if (!one && !artist && name !== single) {
+        const actions = song.lastElementChild;
+        const extra = Array.from(actions.children).slice(2, -1);
+        actions.insertBefore(
+          node("details", "", node("summary", "", "More"), row(...extra)),
+          actions.lastElementChild,
+        );
+      }
+      const reason = reasons?.[tracks.indexOf(t)];
+      if (reason) song.querySelector(".grow").append(txt(reason));
+      if (one) {
+        const like = song.querySelector(".heart");
+        like.addEventListener("click", () => {
+          if (!isLiked(t)) next();
+        });
+      }
+      area.append(song);
+    }
+  };
+  if (one) {
+    box.tabIndex = 0;
+    box.append(
+      txt(
+        "Focus here and press → to skip or L to toggle like. Skips only move ahead.",
+      ),
+    );
+    box.onkeydown = (e) => {
+      if (e.target !== box) return;
+      if (e.key === "ArrowRight")
+        area.querySelectorAll("button").forEach((b) => {
+          if (b.textContent === "Skip") b.click();
+        });
+      if (e.key.toLowerCase() === "l") area.querySelector(".heart")?.click();
+    };
+  }
+  root.addEventListener("filter-discovery", draw, { signal: abort.signal });
+  draw();
+  return box;
+}
+async function past(initial = "") {
+  const q = field("Search discoveries", initial),
+    dateInput = field("Filter by date", "", "date"),
+    results = node("div", "stack");
+  view(
+    "Discovery history",
+    discoveryNav(),
+    row(
+      q,
+      dateInput,
+      btn("Delete discovery history", async () => {
+        if (confirm("Delete saved recommendations and local counters?")) {
+          await write([[S, archiveId]]);
+          past();
+        }
+      }),
+    ),
+    results,
+  );
+  const { entries } = await archive();
+  const draw = () => {
+    results.replaceChildren();
+    for (const e of entries) {
+      if (dateInput.value && calendar(e.time) !== dateInput.value) continue;
+      if (
+        !norm(
+          [e.name, ...e.tracks.map((t) => t.title + " " + t.artist)].join(" "),
+        ).includes(norm(q.value))
+      )
+        continue;
+      const d = node(
+        "details",
+        "",
+        node("summary", "", calendar(e.time) + " · " + e.name),
+      );
+      d.ontoggle = () => {
+        if (d.open && d.children.length === 1) {
+          if (e.name === mixes)
+            for (const part of clusters(e.tracks)) d.append(collection(part));
+          else d.append(collection(e));
+        }
+      };
+      results.append(d);
+    }
+    if (!results.children.length)
+      results.append(txt("No matching discoveries."));
+  };
+  q.oninput = dateInput.oninput = draw;
+  draw();
+}
+function preferences() {
+  const body = view(
+    "Discovery settings",
+    txt(
+      "More Like This boosts the artist locally. Hiding affects all matching artist credits. Skips never block songs. Radio can send individual artist or genre terms to Apple via Netlify near the end of the queue.",
+    ),
+  );
+  const patch = {};
+  body.append(
+    txt(
+      "Choose how much familiar music to include. Sizes and taste changes apply on the next refresh.",
+    ),
+  );
+  for (const [k, title, values, fallback] of [
+    ["familiar", "Familiar songs per five", [0, 1, 2, 3, 4, 5], 2],
+    ["daySize", "Daily songs", [10, 20, 30], 20],
+    ["weekSize", "Weekly songs", [30, 35, 40], 35],
+    ["windowDays", "Rediscover after days", [7, 30, 90], 30],
+    ["retention", "Keep discoveries for days", [7, 30, 90], 30],
+  ]) {
+    const el = select(title, values.map(String), String(prefs[k] ?? fallback));
+    el.onchange = () => (patch[k] = Number(el.value));
+    body.append(row(label(title, el)));
+  }
+  const langs = field(
+    "Preferred languages",
+    (prefs.languages || []).join(", "),
+  );
+  body.append(label("Preferred languages, comma separated", langs));
+  for (const [k, title] of [
+    ["continueRadio", "Continue radio"],
+    ["off", "Disable personalization"],
+  ]) {
+    const el = field(title, !!prefs[k], "checkbox");
+    el.onchange = () => {
+      patch[k] = el.checked;
+      if (k === "continueRadio" && !el.checked) Player.stopRadio();
+    };
+    body.append(row(label(title, el)));
+  }
+  body.append(
+    btn("Apply settings", async () => {
+      await settings({
+        ...patch,
+        languages: langs.value
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      });
+      await record("settings");
+      preferences();
+    }),
+    btn("Reset recommendations", async () => {
+      if (!confirm("Reset discovery preferences and delete discovery history?"))
+        return;
+      await settings(
+        {
+          artists: [],
+          genres: [],
+          accepted: [],
+          languages: [],
+          hidden: [],
+          disliked: [],
+          continueRadio: false,
+          familiar: 2,
+          daySize: 20,
+          weekSize: 35,
+          windowDays: 30,
+          retention: 30,
+        },
+        [[S, archiveId]],
+      );
+      preferences();
+    }),
+  );
+  for (const k of ["hidden", "disliked", "accepted", "artists"])
+    for (const v of prefs[k] || [])
+      body.append(
+        btn("Remove " + k + " · " + v, async () => {
+          await settings({ [k]: prefs[k].filter((x) => x !== v) });
+          preferences();
+        }),
+      );
 }
