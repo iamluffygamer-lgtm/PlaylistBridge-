@@ -290,3 +290,15 @@ button.heart {
     scroll-behavior: auto !important;
   }
 }
+
+.shelf .studio-panel {
+  border-bottom: 1px solid var(--border-solid);
+  padding-block: 6px;
+}
+.shelf .studio-panel[open] > * + * { margin-top: 12px; }
+.studio-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+}
+.shelf .studio-panel label.stack { min-width: 0; }

@@ -1,3 +1,28 @@
+import { studio, pruneStudio } from "./studio.js";
+function moodStudio(initial = []) {
+  return studio(
+    {
+      view,
+      node,
+      row,
+      txt,
+      heading,
+      field,
+      select,
+      btn,
+      label,
+      songRow,
+      play,
+      shuffle,
+      create,
+      form: (playlist, add) => form(playlist, add, { localOnly: true }),
+      exportMenu,
+      archive,
+      state: () => ({ prefs, lists, likes, historyRows, signal: abort.signal }),
+    },
+    initial,
+  );
+}
 import {
   calendar,
   DAY,
@@ -285,12 +310,12 @@ const create = (title, tracks = []) => ({
 function version(p) {
   return { ...p, time: Date.now(), rev: uid() };
 }
-async function save(p, ops = []) {
+async function save(p, ops = [], { localOnly = false } = {}) {
   await commit([...ops, [P, version(p)]], [[P, p.id, p.rev]]);
-  edited(find(p.id));
+  if (!localOnly) edited(find(p.id));
   edit(find(p.id));
 }
-function form(p = create(""), add = false) {
+function form(p = create(""), add = false, optionsForSave = {}) {
   const name = field("Playlist name", p.title),
     desc = field("Description", p.description, "text", 2000),
     folder = field("Folder", folderName(p)),
@@ -331,6 +356,7 @@ function form(p = create(""), add = false) {
   view(
     p.rev ? "Edit details" : "Save to Library",
     txt(meta(p) + " · Only in this browser"),
+    !p.rev && !p.tracks.length && btn("Mood Studio", () => moodStudio()),
     add && target,
     options,
     details,
@@ -339,7 +365,7 @@ function form(p = create(""), add = false) {
         "Save",
         async () => {
           let old = find(target.value);
-          if (old) return append(old, p.tracks);
+          if (old) return append(old, p.tracks, optionsForSave);
           if (!name.value.trim()) throw Error("Enter a playlist name");
           const tracks = p.rev ? p.tracks : review([], p.tracks);
           const ops = [];
@@ -353,6 +379,7 @@ function form(p = create(""), add = false) {
               tracks,
             },
             ops,
+            optionsForSave,
           );
         },
         "primary",
@@ -382,9 +409,13 @@ function review(base, tracks) {
     ? good
     : tracks;
 }
-async function append(p, ts) {
+async function append(p, ts, optionsForSave = {}) {
   if (!p) throw Error("Choose a playlist first");
-  await save({ ...p, tracks: p.tracks.concat(fresh(review(p.tracks, ts))) });
+  await save(
+    { ...p, tracks: p.tracks.concat(fresh(review(p.tracks, ts))) },
+    [],
+    optionsForSave,
+  );
 }
 function filterBox(f) {
   let n = field("Search", "", "search"),
@@ -454,6 +485,7 @@ function library() {
     "My Library",
     row(
       btn("+ Create", () => form(), "primary"),
+      btn("Mood Studio", () => moodStudio()),
       btn("Folders", openFolders),
       btn("Import", importer),
       btn("Backup", () => backup(selected.size ? chosen() : lists)),
@@ -854,6 +886,7 @@ function edit(p, isLikes = false, keep = false) {
           btn("▶ Play", () => play(shown, p.id), "primary"),
           btn("Shuffle", () => play(shuffle(shown), p.id)),
           btn("Playlist Radio", () => discover(ts, null, "Playlist Radio")),
+          btn("Use in Mood Studio", () => moodStudio(ts)),
         ),
       ),
     ),
@@ -1932,6 +1965,7 @@ ready = (async () => {
     await write([[S, prefs]]);
   }
   await prune();
+  await pruneStudio().catch(() => {});
   const saved = await get(S, archiveId);
   if (
     saved?.entries.some(
@@ -2098,6 +2132,7 @@ function discoveryNav() {
     "div",
     "stack",
     row(
+      btn("Mood Studio", () => moodStudio(), "primary"),
       ...[daily, weekly, single, mixes, back, artistsView, quick].map((s) =>
         btn(s, () => selection(s)),
       ),
@@ -2327,6 +2362,7 @@ function collection(entry, one = false, artist = false) {
     btn("Play", () => play(ts)),
     btn("Shuffle", () => play(shuffle(ts))),
     btn("Start radio", () => radio(ts)),
+    btn("Use in Mood Studio", () => moodStudio(ts)),
     btn("Save mix", () => saveSongs(ts, true)),
   );
   if (!one && !artist) box.append(controls);

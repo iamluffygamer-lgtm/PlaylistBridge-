@@ -169,7 +169,7 @@ export async function pauseContributions() {
       await saveRecord(record);
     }
 }
-const community = candidates([
+export const communityRankings = candidates([
   {
     name: "community",
     timeout: 6500,
@@ -185,9 +185,11 @@ const community = candidates([
       const { data } = await res.json();
       if (!Array.isArray(data?.rows) || data.rows.length > 25)
         throw Error("Invalid response");
+      const requestedCategory = new URLSearchParams(term).get("category");
       return data.rows
         .filter(
           (r) =>
+            (!requestedCategory || r.category === requestedCategory) &&
             r.count >= 3 &&
             r.confidence >= 0.2 &&
             r.strength > 0 &&
@@ -371,7 +373,12 @@ export function intelligenceUI({
       if (language.value.trim()) q.set("language", norm(language.value));
       let rows = [];
       try {
-        rows = await community(q.toString(), signal, refresh, !prefs.private);
+        rows = await communityRankings(
+          q.toString(),
+          signal,
+          refresh,
+          !prefs.private,
+        );
       } catch {
         status.textContent =
           "Community data unavailable. Discover still supports iTunes.";
