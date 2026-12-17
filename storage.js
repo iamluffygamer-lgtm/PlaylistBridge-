@@ -12,10 +12,11 @@ export const stores = [
   "trash",
 ];
 export const uid = () => crypto.randomUUID();
+const databaseName = "PlaylistBridgeDB";
 let db, channel;
 export async function openDB(change) {
   db = await new Promise((resolve, reject) => {
-    const r = indexedDB.open("PlaylistBridgeDB", 5);
+    const r = indexedDB.open(databaseName, 5);
     r.onblocked = () =>
       reject(Error("Close other PlaylistBridge tabs and reload"));
     r.onerror = () => reject(r.error);
@@ -143,4 +144,22 @@ export function write(ops, guards = []) {
       tx.abort();
     }
   });
+}
+
+// The main page finishes migration before starting the analytics worker.
+// Read all three inputs from one consistent transaction without a writer.
+export async function analyticsSnapshot() {
+  const r = indexedDB.open(databaseName);
+  r.onupgradeneeded = () => r.transaction.abort();
+  const connection = await result(r);
+  try {
+    const names = ["listeningHistory", "likedTracks", "playlists"];
+    const tx = connection.transaction(names, "readonly");
+    const [history, likes, lists] = await Promise.all(
+      names.map((name) => result(tx.objectStore(name).getAll())),
+    );
+    return { history, likes, lists };
+  } finally {
+    connection.close();
+  }
 }

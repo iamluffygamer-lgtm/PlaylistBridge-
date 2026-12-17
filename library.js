@@ -1,3 +1,28 @@
+import { dashboard, invalidateIdentity } from "./music-identity.js";
+import { validEvent } from "./dna.js";
+function musicIdentity() {
+  return dashboard({
+    view,
+    btn,
+    txt,
+    heading,
+    node,
+    row,
+    select,
+    label,
+    field,
+    play,
+    archive,
+    recent,
+    discover,
+    studio: moodStudio,
+    privacy,
+    erase: clearHistory,
+    save: (title, ts) => form(create(title, ts), true, { localOnly: true }),
+    rediscover: () => selection(back),
+    state: () => ({ signal: abort.signal, lists, likes, historyRows, prefs }),
+  });
+}
 import { studio, pruneStudio } from "./studio.js";
 function moodStudio(initial = []) {
   return studio(
@@ -216,6 +241,7 @@ async function load() {
         slot.append(btn(name, () => selection(name), "example-chip"));
     }
   }
+  historyRows = historyRows.filter(validEvent);
   historyRows.sort((a, b) => b.time - a.time);
   syncLikes();
 }
@@ -223,6 +249,7 @@ async function commit(ops, guards = [], msg = "Saved on this device") {
   notice("Saving…");
   reconcile(ops, guards, folders, lists);
   await write(ops, guards);
+  invalidateIdentity();
   await load();
   notice(msg);
 }
@@ -248,6 +275,7 @@ function view(name, ...kids) {
       ["My Library", library],
       ["Liked Songs", liked],
       ["History", recent],
+      ["Music Identity", musicIdentity],
       ["Discover", () => discover()],
       ["Privacy & storage", privacy],
     ].map(([s, f]) => btn(s, f, name === s ? "primary" : "")),
@@ -1438,7 +1466,9 @@ async function discover(
   }
 }
 async function recent() {
-  historyRows = (await all(H)).sort((a, b) => b.time - a.time);
+  historyRows = (await all(H))
+    .filter(validEvent)
+    .sort((a, b) => b.time - a.time);
   const out = node("div", "stack"),
     body = view(
       "History",
@@ -1511,7 +1541,7 @@ async function recent() {
 async function clearHistory(next) {
   if (confirm("Erase all listening activity?")) {
     window.stopLogging?.();
-    await commit([[H, null]]);
+    await settings({}, [[H, null]]);
     next();
   }
 }
@@ -1901,8 +1931,10 @@ async function privacy() {
   );
 }
 async function prune() {
-  if (prefs.days)
+  if (prefs.days) {
     await write([[H, { before: Date.now() - prefs.days * 86400000 }]]);
+    invalidateIdentity();
+  }
 }
 const cards = () =>
   Array.from(document.querySelectorAll(".track-card"), (c) => c.music).filter(
@@ -1925,18 +1957,23 @@ window.localCards = () => ready.then(safe(decorate)).catch(() => {});
 window.privateSession = () => !canRecord(prefs);
 window.canLog = () => canRecord(prefs);
 window.recordListen = safe(async (h) => {
-  if (!window.canLog()) return;
+  if (!window.canLog() || h.private) return;
   const t = track(h.track),
     old = historyRows.find((x) => x.id !== h.id && key(x.track) === key(t));
   const entry = { ...h, track: t, replay: !!old };
   await write([[H, entry]], [[S, "prefs", prefs.rev]]);
   historyRows = [entry, ...historyRows.filter((x) => x.id !== entry.id)];
+  invalidateIdentity(true);
 });
 ready = (async () => {
   await openDB(
     safe(async (names) => {
       if (names.length === 1 && names[0] === R) return;
+      invalidateIdentity();
+      const hadHistory = historyRows.length;
       await load();
+      if (names.includes(H) && hadHistory && !historyRows.length)
+        window.stopLogging?.();
       if (names.includes(S) && !root.hidden) {
         root.dispatchEvent(new Event("filter-discovery"));
         if (

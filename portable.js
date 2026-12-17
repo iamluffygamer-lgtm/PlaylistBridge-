@@ -107,7 +107,7 @@ export function pack(
       ? {}
       : {
           likes: likes.map(song),
-          history: history.map(
+          history: history.filter((h) => !h.private).map(
             ({
               id,
               track,
@@ -120,6 +120,7 @@ export function pack(
               length,
               skip,
               replay,
+              completed,
             }) => ({
               id,
               track: song(track),
@@ -132,6 +133,7 @@ export function pack(
               length,
               skip,
               replay,
+              completed,
             }),
           ),
           preferences,
@@ -234,7 +236,7 @@ export async function parse(file) {
     prefs = {};
   if (b.format === "pblibrary") {
     likes = b.likes.map((t) => ({ ...track(t), id: key(t) }));
-    history = b.history.map((h) => {
+    history = b.history.filter((h) => !h.private).map((h) => {
       check(
         [h.seconds, h.position, h.length].every(
           (n) => Number.isFinite(n) && n >= 0 && n <= 86400,
@@ -255,6 +257,7 @@ export async function parse(file) {
         length: h.length,
         skip: h.skip === true,
         replay: h.replay === true,
+        ...(typeof h.completed === "boolean" ? { completed: h.completed } : {}),
         playlist: str(h.playlist),
       };
     });

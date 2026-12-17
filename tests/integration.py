@@ -18,6 +18,11 @@ with sync_playwright() as pw:
  p.wait_for_timeout(3800)
  p.evaluate("state=2;events.onStateChange({data:2})")
  p.wait_for_timeout(150);r=p.evaluate('records()')[0];assert 1<=r['seconds']<=5 and not r['skip']
+ p.evaluate("state=0;events.onStateChange({data:0})")
+ p.wait_for_function("async()=> (await records())[0]?.completed===true")
+ r=p.evaluate('records()')[0]
+ assert r['seconds'] < r['length']
+ print("PASS ended event preserved without replacing measured seconds")
  click('My Library');click('Privacy & storage');p.get_by_label('Private listening',exact=False).check()
  p.wait_for_function('!window.canLog()')
  p.evaluate("startTest();state=1;events.onStateChange({data:1})");p.wait_for_timeout(3000)
@@ -53,7 +58,7 @@ with sync_playwright() as pw:
  }"""))
  c=b.new_context();p=attach(c)
  p.evaluate("""async()=>{await caches.open('pb-shell-v1');await caches.open('other-app');await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready}""")
- p.wait_for_function('async()=> (await caches.keys()).includes("pb-shell-v3-7")&&!(await caches.keys()).includes("pb-shell-v1")')
+ p.wait_for_function('async()=> (await caches.keys()).includes("pb-shell-v3-8")&&!(await caches.keys()).includes("pb-shell-v1")')
  assert p.evaluate("async()=> (await caches.keys()).includes('other-app')")
  c.set_offline(True);p.reload(wait_until='domcontentloaded');click('My Library');see('Your music. Your rules.')
  print('PASS service worker activation, scoped cache cleanup, offline shell')

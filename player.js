@@ -124,7 +124,8 @@ const Player = (() => {
     function flushListen(skip){
         if(session?.seconds>=1)window.recordListen?.({...session,skip})
     }
-    function finishListen(skip){
+    function finishListen(skip, completed=false){
+        if(session)session.completed=completed;
         flushListen(skip);session=null;lastPosition=null;activeTrack=null
     }
     window.stopLogging=()=>{session=null;lastPosition=null}
@@ -147,7 +148,7 @@ const Player = (() => {
         if(document.hidden && e.data===YT.PlayerState.PLAYING){ ytPlayer?.pauseVideo?.(); return; }
         const S = YT.PlayerState;
         lastPosition=null;
-        if(e.data===S.ENDED)finishListen(false);
+        if(e.data===S.ENDED)finishListen(false,true);
         else if(e.data!==S.PLAYING)flushListen(false);
         if (e.data === S.PLAYING) {
             isPlaying = true;

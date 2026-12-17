@@ -302,3 +302,17 @@ button.heart {
   grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
 }
 .shelf .studio-panel label.stack { min-width: 0; }
+
+.identity-art {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  background: #101124;
+  color: #faf8ff;
+  padding: 16px;
+  border-radius: 18px;
+}
+.identity-art > :last-child { flex: 1 1 190px; }
+.identity-art canvas { width: min(100%, 240px); margin: auto; }
+.identity-card { width: min(100%, 470px); height: auto; margin: auto; }

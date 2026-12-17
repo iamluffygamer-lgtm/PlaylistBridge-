@@ -8,7 +8,7 @@
  *   • External (Firebase, YouTube)     → Network Only (never cache)
  */
 
-const CACHE_NAME = "pb-shell-v3-7";
+const CACHE_NAME = "pb-shell-v3-8";
 
 /* Files to pre-cache on install — the app shell */
 const SHELL_FILES = [
@@ -24,6 +24,10 @@ const SHELL_FILES = [
   "/library.css",
   "/library.js",
   "/discovery.js",
+  "/dna.js",
+  "/dna-worker.js",
+  "/music-identity.js",
+  "/aura.js",
   "/mood.js",
   "/studio.js",
   "/mood-starters.js",
