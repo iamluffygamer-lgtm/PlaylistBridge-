@@ -8,7 +8,7 @@
  *   • External (Firebase, YouTube)     → Network Only (never cache)
  */
 
-const CACHE_NAME = "pb-shell-v3-10";
+const CACHE_NAME = "pb-shell-v3-11";
 
 /* Files to pre-cache on install — the app shell */
 const SHELL_FILES = [
@@ -25,6 +25,8 @@ const SHELL_FILES = [
   "/library.js",
   "/sessions.html",
   "/sessions.js",
+  "/session-wire.js",
+  "/session-transport.js",
   "/session-player.js",
   "/match.html",
   "/match.js",

@@ -2,11 +2,11 @@
 
 ## Transport
 
-A visible active session requests authoritative state every 30 seconds by default. Three unchanged responses or paused activity double the gap. Consecutive failures multiply it by powers of two up to eight. Unchanged responses return revision, expiry, server time and polling configuration. They still require the rate counter and room reads. Successful mutations supply updated state immediately.
+Phase 2.5.1 starts automatic checks at 90 seconds, backs off on unchanged responses and stops for inactive or paused rooms. The server can request manual refresh. See [transport details](SESSION_TRANSPORT_ARCHITECTURE.md) for negotiated snapshots, history pages, cancellation and fallback. Every state check still requires an authorized room read.
 
 The page permits one in-flight request and uses a 12-second timeout. Hidden pages stop scheduling polls. Visibility and reconnection trigger a refresh. Leaving the interface aborts requests and cancels timers. Closure and expiry stop polling. Cached in-memory state is marked stale after disconnection. No writes are queued for later replay. A reload needs a connection for authoritative room data.
 
-Direct Firestore listeners would require a new client authorization model or expose private fields. A persistent socket relay requires additional hosting, connection management and fan-out. Revision polling fits the existing handler and bounded emulator pilot. Its measured costs preclude assuming economical large-scale live operation. See [cost estimates](SESSION_COST_ESTIMATION.md).
+Direct Firestore listeners would require a new client authorization model or expose private fields. A persistent socket relay requires additional hosting, connection management and fan-out. Revision polling fits the existing handler and bounded emulator pilot. Its measured costs preclude assuming economical large-scale live operation. See [updated cost model](CLOUD_BUDGET_STRATEGY.md).
 
 ## Cues and local playback
 

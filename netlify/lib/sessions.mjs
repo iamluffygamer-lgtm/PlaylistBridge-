@@ -1,3 +1,6 @@
+import { runRoom } from "./session-store.mjs";
+import { gzipSync } from "node:zlib";
+import { packView, page } from "../../session-wire.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { identity } from "../../identity.js";
 
@@ -23,13 +26,16 @@ function limits() {
     members: bound("MEMBERS", 8, 8, 2),
     size: bound("QUEUE", 100, 100),
     minutes: bound("MINUTES", 240, 720),
-    poll: bound("POLL", 30, 300, 15),
+    readBudget: bound("READ_BUDGET", 22000, 10000000),
+    writeBudget: bound("WRITE_BUDGET", 10000, 10000000),
+    slowAt: bound("SLOW_AT", 80, 100),
+    poll: bound("POLL", 90, 300, 15),
     operations: bound("OPERATIONS", 800, 1200),
     tracks: bound("TRACKS", 150, 200),
     rate: bound("MUTATIONS", 20, 60),
     adds: bound("ADDS", 8, 30),
     votes: bound("VOTES", 15, 60),
-    daily: bound("DAILY", 25, 500),
+    daily: bound("DAILY", 4, 500),
     requests: bound("REQUESTS", 90, 300),
     creates: bound("CREATES", 3, 10),
   };
@@ -186,6 +192,7 @@ export async function sessionAPI({
     preview: [],
     join: ["nick"],
     state: ["rev"],
+    history: ["rev", "start"],
     settings: ["permission", "order", "voting", "locked", "paused"],
     add: ["tracks"],
     vote: ["item", "on"],
@@ -216,7 +223,6 @@ export async function sessionAPI({
   const auth = digest(raw),
     candidate = next ? digest(next) : "",
     stamp = sha(JSON.stringify([auth, candidate, op, b]));
-  const ref = db.collection("temporarySessions").doc(id);
   const text = (s, n = 60, optional = false) => {
     check(
       typeof s === "string" &&
@@ -234,14 +240,18 @@ export async function sessionAPI({
     );
   const deny = (ok) => check(ok, 403, "ACCESS_DENIED");
   const conflict = (ok) => check(ok, 409, "REFRESH_REQUIRED");
-  await throttle(db, cfg, ip, "session", l.requests);
+  const compact = h["x-session-wire"] === "2";
+  const known = Number(h["x-session-played"] ?? 0);
+  check(Number.isInteger(known) && known >= 0 && known <= 200);
+  await throttle(db, cfg, ip, "session", l.requests, compact && op === "state");
   if (op === "create") await throttle(db, cfg, ip, "session-create", l.creates);
-  const result = await db.runTransaction(
-    async (tx) => {
-      const doc = await tx.get(ref);
-      const now = Date.now(),
-        minute = Math.floor(now / 60000);
-      let r = doc.exists ? JSON.parse(doc.get("room")) : null;
+  const read = ["state", "history", "preview"].includes(op);
+  let slow = false;
+  const result = await runRoom(
+    { db, id, read, limits: l, bytes: cfg.budget, check },
+    async ({ room: existing, now, admit, save }) => {
+      const minute = Math.floor(now / 60000);
+      let r = existing;
       if (r) check(now < r.expires, 410, "EXPIRED");
       const create = op === "create";
       if (!r) {
@@ -256,21 +266,12 @@ export async function sessionAPI({
             b.minutes >= 1 &&
             b.minutes <= l.minutes,
         );
-        const budget = db.doc("sessionBudgets/" + Math.floor(now / 86400000));
-        const count = (await tx.get(budget)).get("count") || 0;
-        check(
-          count < l.daily && (count + 1) * 524288 <= cfg.budget,
-          507,
-          "ROOM_BUDGET",
-        );
-        tx.set(budget, {
-          count: count + 1,
-          expiresAt: new Date(now + 172800000),
-        });
+        slow = await admit(b);
         check(
           b.mode !== "Battle" || (Array.isArray(b.tracks) && !b.tracks.length),
         );
         r = {
+          slow,
           phase: "Submission",
           entries: [],
           name: text(b.name),
@@ -299,6 +300,7 @@ export async function sessionAPI({
           rev: 0,
         };
       }
+      slow = !!r.slow;
       const member = r.members.find((m) => equal(m.hash, auth));
       const host = member?.id === 1;
       const old = r.ops[key];
@@ -308,7 +310,7 @@ export async function sessionAPI({
         deny(r.members.some((m) => m.id === old.me));
         return view(r, old.me);
       }
-      if (create) conflict(!doc.exists);
+      if (create) conflict(!existing);
       if (op === "preview" || op === "join") {
         deny(equal(r.invite, auth));
         check(!r.closed && !r.locked && !r.paused, 410, "JOIN_CLOSED");
@@ -320,10 +322,34 @@ export async function sessionAPI({
             full: r.members.length >= r.capacity,
           };
       } else deny(member);
-      if (op === "state")
-        return b.rev === r.rev
-          ? { unchanged: true, rev: r.rev, expires: r.expires }
-          : view(r, member.id);
+      if (op === "history") {
+        conflict(b.rev === r.rev);
+        check(
+          Number.isInteger(b.start) &&
+            b.start >= 0 &&
+            b.start < r.played.length,
+        );
+        return { rev: r.rev, ...page(view(r, member.id).played, b.start) };
+      }
+      if (op === "state") {
+        if (b.rev === r.rev)
+          return { unchanged: true, rev: r.rev, expires: r.expires };
+        if (compact && b.rev === r.rev - 1 && r.lastChange) {
+          const base = { rev: r.rev, expires: r.expires, me: member.id };
+          if (r.lastChange === "cue")
+            return { ...base, delta: "cue", cue: r.cue };
+          const item = r.queue.find((t) => t.id === r.lastChange);
+          if (item)
+            return {
+              ...base,
+              delta: "vote",
+              item: item.id,
+              votes: item.voters.length,
+              voted: item.voters.includes(member.id),
+            };
+        }
+        return view(r, member.id);
+      }
       check(!r.closed, 410, "CLOSED");
       check(
         r.rev < l.operations || ["leave", "close", "kick"].includes(op),
@@ -602,17 +628,35 @@ export async function sessionAPI({
           r.paused = true;
           break;
       }
+      r.lastChange = op === "vote" ? b.item : op === "cue" ? "cue" : null;
       orderRoom(r);
       r.rev++;
       r.ops[key] = { stamp, me, left: op === "leave" };
-      const room = JSON.stringify(r);
-      check(Buffer.byteLength(room) <= 524288, 507, "ROOM_BUDGET");
-      tx.set(ref, { room, expiresAt: new Date(r.expires) });
+      save(r);
       return op === "leave" ? { left: true } : view(r, me);
     },
-    { maxAttempts: 5 },
   );
-  return reply(200, { ...result, poll: l.poll, now: Date.now() });
+  const poll =
+    process.env.PB_SESSION_MANUAL === "true" ? 0 : l.poll * (slow ? 2 : 1);
+  const response = reply(200, {
+    ...(compact ? packView(result, known) : result),
+    poll,
+    now: Date.now(),
+  });
+  if (
+    compact &&
+    response.body.length > 900 &&
+    /(?:^|,)\s*gzip\s*(?:,|$)/i.test(h["accept-encoding"] || "")
+  ) {
+    response.body = gzipSync(response.body, { level: 3 }).toString("base64");
+    response.isBase64Encoded = true;
+    response.headers = {
+      ...response.headers,
+      "Content-Encoding": "gzip",
+      Vary: "Accept-Encoding, X-Session-Wire",
+    };
+  }
+  return response;
 }
 
 export async function cleanupSessions(db, now = Date.now()) {

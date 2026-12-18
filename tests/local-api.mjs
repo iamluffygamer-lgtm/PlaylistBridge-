@@ -25,7 +25,11 @@ http
           path.startsWith("/api/") ? handler : share.handler
         )(event);
         res.writeHead(result.statusCode, result.headers);
-        res.end(result.body);
+        res.end(
+          result.isBase64Encoded
+            ? Buffer.from(result.body, "base64")
+            : result.body,
+        );
         return;
       }
       const file = path === "/" ? "index.html" : path.slice(1);

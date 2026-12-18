@@ -1,4 +1,6 @@
-# Sessions operation and bandwidth model
+# Phase 2.5 historical Sessions operation and bandwidth model
+
+For the current defaults see [Phase 2.5.1 benchmarks](INFRASTRUCTURE_BENCHMARKS.md) and [budget strategy](CLOUD_BUDGET_STRATEGY.md).
 
 The local Admin SDK test wrapped transaction get and set calls on the disposable emulator. These are logical calls in successful uncontended paths. They exclude retries, index work, hosting overhead and billing rules.
 

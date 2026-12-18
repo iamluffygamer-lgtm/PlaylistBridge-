@@ -3,7 +3,7 @@
 | Path | Fields and lifecycle |
 | --- | --- |
 | temporarySessions/{uuid} | room contains bounded serialized JSON. expiresAt is a Firestore timestamp for cleanup. |
-| sessionBudgets/{UTC day number} | count of accepted creations, expiresAt two days after the latest update |
+| sessionBudgets/{UTC day number} | count of accepted creations, projected usage, remaining capacity, active expiry estimates, slowdown flag and expiresAt two days after the latest update |
 | rateBuckets/{key-window} | Existing HMAC-derived minute counter and short expiry |
 
 The room contains settings, creation-derived expiry, current revision, invitation digests, active member records, retired participant digests, queue, current selection, prior selections, cues, entries, operation fingerprints and counters. Member records include a room-local ordinal, nickname, key digest and per-minute counters. Internal records never go directly to browsers. The view projects vote counts and the requesting seat’s vote status.

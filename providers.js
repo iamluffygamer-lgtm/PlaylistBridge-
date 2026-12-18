@@ -8,8 +8,9 @@ async function itunes(term, signal, refresh = false, cache = true) {
   if (!id) return [];
   const old = cache && (await get("recommendations", id));
   if (!refresh && old?.time > Date.now() - 86400000) return old.tracks;
-  if (running.has(id) && !running.get(id).signal.aborted)
-    return running.get(id).job;
+  const flight = JSON.stringify([id, cache, refresh]);
+  if (running.has(flight) && !running.get(flight).signal.aborted)
+    return running.get(flight).job;
   const job = tail.then(async () => {
     if (signal.aborted) throw Error("Cancelled");
     await new Promise((r) => setTimeout(r, Math.max(0, next - Date.now())));
@@ -66,11 +67,11 @@ async function itunes(term, signal, refresh = false, cache = true) {
     }
   });
   tail = job.catch(() => {});
-  running.set(id, { job, signal });
+  running.set(flight, { job, signal });
   try {
     return await job;
   } finally {
-    if (running.get(id)?.job === job) running.delete(id);
+    if (running.get(flight)?.job === job) running.delete(flight);
   }
 }
 // iTunes keeps its existing persistent cache and serial request pacing.

@@ -125,7 +125,7 @@ export function transition(current, digest, token, revision, input) {
 
 // Supply a trusted, pseudonymous bucket key and a server transaction adapter.
 // A retry reads the latest count before writing. Expiry is only for cleanup.
-export async function reserve(runTransaction, key, now, limit) {
+export async function reserve(runTransaction, key, now, limit, batch = false) {
   check(
     /^[a-f0-9]{64}$/.test(key) &&
       Number.isSafeInteger(now) &&
@@ -138,10 +138,11 @@ export async function reserve(runTransaction, key, now, limit) {
     const path = "rateBuckets/" + key + "-" + window;
     const used = (await tx.read(path))?.count ?? 0;
     if (used >= limit) return false;
+    const amount = batch ? Math.min(2, limit - used) : 1;
     tx.set(path, {
-      count: used + 1,
+      count: used + amount,
       expiresAt: new Date((window + 2) * 60000),
     });
-    return true;
+    return batch ? amount : true;
   });
 }

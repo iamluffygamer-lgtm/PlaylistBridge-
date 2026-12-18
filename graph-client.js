@@ -1,5 +1,6 @@
 import { identity, norm } from "./identity.js";
 import { track, key } from "./music.js";
+const digests = new Map();
 export async function songId(t) {
   const facts = identity({
     title: t.title,
@@ -7,13 +8,25 @@ export async function songId(t) {
     recordingVersion: t.recordingVersion || "",
     featured: t.featured || [],
   });
-  const bytes = new TextEncoder().encode(
-    JSON.stringify(["facts-v1", facts.canonicalId]),
-  );
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
-    (v) => v.toString(16).padStart(2, "0"),
-  ).join("");
+  const id = facts.canonicalId;
+  if (digests.has(id)) return digests.get(id);
+  if (digests.size >= 256) digests.delete(digests.keys().next().value);
+  const job = crypto.subtle
+    .digest(
+      "SHA-256",
+      new TextEncoder().encode(JSON.stringify(["facts-v1", id])),
+    )
+    .then((bytes) =>
+      Array.from(new Uint8Array(bytes), (v) =>
+        v.toString(16).padStart(2, "0"),
+      ).join(""),
+    );
+  digests.set(id, job);
+  try {
+    return await job;
+  } finally {
+    if (digests.get(id) === job) digests.delete(id);
+  }
 }
 export async function request(path, signal, body) {
   const response = await fetch("/api/" + path, {

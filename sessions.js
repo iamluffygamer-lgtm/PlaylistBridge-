@@ -1,3 +1,4 @@
+import { transport, coordinate, delayFor } from "./session-transport.js";
 import { el, button, secret, validToken, link } from "./sharing-client.js";
 import { openDB, all, get, write, uid } from "./storage.js";
 import { key, track, unique, rank, profile } from "./music.js";
@@ -89,6 +90,16 @@ let lists = [],
   seed = [],
   draft = [],
   selected = new Set();
+const send = transport(messages);
+let lastActivity = Date.now();
+for (const name of ["pointerdown", "keydown", "touchstart"])
+  addEventListener(
+    name,
+    () => {
+      lastActivity = Date.now();
+    },
+    { passive: true },
+  );
 async function request(
   id,
   op,
@@ -103,34 +114,21 @@ async function request(
   const generation = epoch;
   busy = true;
   try {
-    const response = await fetch("/api/sessions/" + id + "/" + op, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + token,
-        "Idempotency-Key": key,
-        ...(next && { "X-Session-Next": next }),
-        ...(rev && { "If-Match": String(rev) }),
-      },
-      body: JSON.stringify(body),
-      credentials: "omit",
-      cache: "no-store",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+    const data = await send({
+      id,
+      op,
+      token,
+      body,
+      next,
+      key,
+      rev,
+      signal: controller.signal,
+      base: state,
     });
-    const data = await response.json();
     if (generation !== epoch) throw Error("Cancelled");
-    if (!response.ok)
-      throw Object.assign(
-        Error(
-          messages[data.error] ||
-            "Request rejected. Check permissions and refresh.",
-        ),
-        { status: response.status },
-      );
-    offset = data.data.now - Date.now();
-    return data.data;
+    if (data.rev && state && data.rev < state.rev) throw Error("Old revision");
+    offset = data.now - Date.now();
+    return data;
   } catch (e) {
     if (e.status) throw e;
     throw Error("Connection interrupted. Refresh to check what was accepted.");
@@ -170,12 +168,37 @@ function schedule() {
     Date.now() + offset >= state.expires
   )
     return;
-  const delay =
-    state.poll *
-    1000 *
-    Math.min(8, 2 ** failures) *
-    (state.paused || idle >= 3 ? 2 : 1);
-  timer = setTimeout(() => refresh().catch(() => {}), delay);
+  const inactive = () => Date.now() - lastActivity >= 600000;
+  const manual = () => {
+    if (!connection.textContent.includes("manual refresh"))
+      connection.textContent += " · manual refresh";
+  };
+  const delay = delayFor({
+    state,
+    idle,
+    failures,
+    hidden: document.hidden,
+    inactive: inactive(),
+  });
+  if (!delay) return manual();
+  const generation = epoch;
+  timer = setTimeout(() => {
+    if (inactive()) return manual();
+    if (document.hidden || generation !== epoch || !current) return;
+    coordinate(
+      current.room,
+      () => generation === epoch && !document.hidden && refresh(true),
+      () => {
+        if (generation === epoch) {
+          connection.textContent =
+            "Another tab is checking · manual refresh available";
+          schedule();
+        }
+      },
+    ).catch(() => {
+      if (generation === epoch) manual();
+    });
+  }, delay);
 }
 function errorState(e) {
   if (!current) return;
@@ -191,7 +214,11 @@ function errorState(e) {
     player.leave();
   } else schedule();
 }
-async function refresh() {
+async function refresh(automatic = false) {
+  if (!automatic) {
+    idle = 0;
+    lastActivity = Date.now();
+  }
   if (!current || busy) return;
   if (state && Date.now() + offset >= state.expires) {
     errorState(Object.assign(Error("Room expired."), { status: 410 }));
@@ -236,7 +263,10 @@ async function accept(data) {
       playerStatus.textContent =
         "Host cue changed. Review the version and resynchronize manually.";
     draw();
-  } else idle++;
+  } else {
+    state.poll = data.poll;
+    idle++;
+  }
   failures = 0;
   stale = false;
   connection.textContent =
@@ -285,6 +315,7 @@ async function mutate(op, body = {}, next, key = uid()) {
 function enter(record) {
   stop();
   current = record;
+  lastActivity = Date.now();
   lobby.replaceChildren();
   controls.replaceChildren();
   content.replaceChildren();

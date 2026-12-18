@@ -122,6 +122,7 @@ const conditional = async (etag) =>
   });
 const etag = (await conditional("")).headers.ETag;
 assert(etag);
+assert.deepEqual(JSON.parse((await conditional("")).body).data.songs, p.songs);
 assert.equal((await conditional(etag)).statusCode, 304);
 const next = fresh();
 await call("POST", path + "/rotate-token", {}, 200, {
@@ -139,6 +140,7 @@ await call("POST", path + "/report", { reason: "spam" });
 await call("POST", path + "/revoke", {}, 200, { "if-match": "2" });
 await call("GET", path, {}, 410);
 assert.equal((await conditional(etag)).statusCode, 410);
+assert.equal((await conditional("")).statusCode, 410);
 assert(!(await html()).body.includes("&lt;img"));
 assert.equal(
   (await db.collection("sharedCollections/" + id + "/parts").get()).size,

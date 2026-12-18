@@ -1,3 +1,7 @@
+import { boundedCache, serialize } from "./warm-cache.mjs";
+const publicParts = boundedCache(64, 60000);
+const admission = serialize(),
+  prepaid = new Map();
 import { createHash, createHmac } from "node:crypto";
 import { FieldValue, FieldPath } from "firebase-admin/firestore";
 import { issue, manages, publication, reserve } from "./publishing.mjs";
@@ -68,7 +72,7 @@ const active = (m) => {
 };
 const summary = ({ items, bytes, ...rest }) => rest;
 const ttl = (hours) => new Date(Date.now() + hours * 3600000);
-async function throttle(db, config, ip, action, limit) {
+async function throttle(db, config, ip, action, limit, batch = false) {
   const key = createHmac("sha256", config.secret)
     .update(action + "|" + ip)
     .digest("hex");
@@ -81,7 +85,22 @@ async function throttle(db, config, ip, action, limit) {
         }),
       { maxAttempts: 4 },
     );
-  requireThat(await reserve(run, key, Date.now(), limit), 429, "RATE_LIMIT");
+  const take = async () => {
+    const now = Date.now(),
+      window = Math.floor(now / 60000);
+    const credit = prepaid.get(key);
+    if (batch && credit?.window === window && credit.limit === limit) {
+      prepaid.delete(key);
+      return;
+    }
+    const used = await reserve(run, key, now, limit, batch);
+    requireThat(used, 429, "RATE_LIMIT");
+    if (used === 2) {
+      if (prepaid.size >= 256) prepaid.delete(prepaid.keys().next().value);
+      prepaid.set(key, { window, limit });
+    }
+  };
+  return action === "session" ? admission(key, take) : take();
 }
 async function discover(db, group, q) {
   requireThat(["collections", "playlists"].includes(group));
@@ -133,7 +152,14 @@ async function execute(event) {
   requireThat(
     !rest.length &&
       target &&
-      ["sessions", "community", "share", "intelligence", "graph", "recommendations"].includes(scope),
+      [
+        "sessions",
+        "community",
+        "share",
+        "intelligence",
+        "graph",
+        "recommendations",
+      ].includes(scope),
     404,
     "MISSING",
   );
@@ -143,8 +169,19 @@ async function execute(event) {
   requireThat(ip, 503, "UNAVAILABLE");
   const db = database(cfg);
   if (scope === "sessions") {
-    const {sessionAPI} = await import("./sessions.mjs");
-    return sessionAPI({db,cfg,ip,event,path,q,h,throttle,reply,check:requireThat});
+    const { sessionAPI } = await import("./sessions.mjs");
+    return sessionAPI({
+      db,
+      cfg,
+      ip,
+      event,
+      path,
+      q,
+      h,
+      throttle,
+      reply,
+      check: requireThat,
+    });
   }
   if (scope === "graph" || scope === "recommendations") {
     const { graphAPI } = await import("./graph.mjs");
@@ -206,7 +243,8 @@ async function execute(event) {
     const etag = '"' + target + "-" + index + "-" + Number(q.revision) + '"';
     const result = await db.runTransaction(
       async (t) => {
-        const meta = (await t.get(ref)).data();
+        const snap = await t.get(ref);
+        const meta = snap.data();
         active(meta);
         if (q.revision)
           requireThat(String(meta.revision) === q.revision, 409, "STALE");
@@ -229,9 +267,22 @@ async function execute(event) {
         );
         publicPart = !!q.revision && meta.visibility === "public";
         if (publicPart && h["if-none-match"] === etag) return null;
-        const doc = (await t.get(ref.collection("parts").doc(index))).data();
-        requireThat(doc?.revision === meta.revision, 409, "STALE");
-        return doc;
+        const readPart = async () => {
+          const doc = (await t.get(ref.collection("parts").doc(index))).data();
+          requireThat(doc?.revision === meta.revision, 409, "STALE");
+          return doc;
+        };
+        return publicPart
+          ? publicParts(
+              [
+                cfg.projectId,
+                etag,
+                snap.updateTime.seconds,
+                snap.updateTime.nanoseconds,
+              ].join("/"),
+              readPart,
+            )
+          : readPart();
       },
       { readOnly: true },
     );

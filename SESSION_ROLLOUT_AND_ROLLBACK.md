@@ -19,16 +19,20 @@ PB_SESSIONS_STOP=true rejects Sessions calls. Remove PB_SESSIONS or set it to fa
 | QUEUE | 100 | Upcoming tracks including pending |
 | TRACKS | 150 | Cumulative tracks |
 | MINUTES | 240 | Hard maximum, creation form starts at 120 |
-| POLL | 30 | Base seconds, configurable from 15 to 300 |
+| POLL | 90 | Base seconds, configurable from 15 to 300 |
 | OPERATIONS | 800 | Revision ceiling with emergency exit and moderation exceptions |
 | REQUESTS | 90 | Per IP per minute |
 | CREATES | 3 | Per IP per minute |
 | MUTATIONS | 20 | Per seat per minute with close and leave exceptions |
 | ADDS | 8 | Tracks per seat per minute after creation |
 | VOTES | 15 | Queue vote changes per seat per minute |
-| DAILY | 25 | Accepted creations per UTC day |
+| READ_BUDGET | 22,000 | Projected daily document reads |
+| WRITE_BUDGET | 10,000 | Projected daily document writes |
+| SLOW_AT | 80 | Percentage triggering slower checks for new rooms |
+| MANUAL | false | Set true for manual checks after the next response |
+| DAILY | 4 | Accepted creations per UTC day |
 
-The existing PB_BUDGET_BYTES threshold also bounds daily reservations. Configuration outside server bounds fails closed.
+See the [Phase 2.5.1 reservation model](CLOUD_BUDGET_STRATEGY.md) for scope, capacity and rollover limitations. The existing PB_BUDGET_BYTES threshold also bounds daily reservations. Configuration outside server bounds fails closed.
 
 ## Cleanup and rollback
 
