@@ -101,6 +101,7 @@ const Player = (() => {
                 onReady:       onYTPlayerReady,
                 onStateChange: onStateChange,
                 onError:       onYTError,
+                onAutoplayBlocked: () => sessionStatus('Playback blocked. Use the visible player controls.'),
             }
         });
     };
@@ -144,7 +145,13 @@ const Player = (() => {
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) ytPlayer?.pauseVideo?.();
     });
+    let sessionReport;
+    function sessionStatus(message) {
+        sessionReport?.(message);
+    }
     function onStateChange(e) {
+        const status = {1:'Playing', 2:'Paused', 3:'Buffering', 0:'Ended'}[e.data];
+        if(status) sessionStatus(status);
         if(document.hidden && e.data===YT.PlayerState.PLAYING){ ytPlayer?.pauseVideo?.(); return; }
         const S = YT.PlayerState;
         lastPosition=null;
@@ -173,6 +180,7 @@ const Player = (() => {
     }
 
     function onYTError(e) {
+        sessionStatus('Unavailable. Select another track or try the provider directly.');
         finishListen(false);
         console.warn('YT player error:', e.data, 'for track index', currentIndex);
         if (playlist.length === 1) {
@@ -246,6 +254,7 @@ const Player = (() => {
         if (!videoId) {
             videoId = await getVideoId(track.query);
             if(playlist[index]!==track||currentIndex!==index)return;
+            if (!videoId || videoId==="unavailable") sessionStatus('No playable match. Try another version.');
             if (videoId==="unavailable") {
                 stopPlayer();
                 const message=document.getElementById("localStatus");
@@ -270,6 +279,14 @@ const Player = (() => {
 
         if(document.hidden||!/^[\w-]{11}$/.test(videoId))return;
         if (isReady && ytPlayer && ytPlayer.loadVideoById) {
+            if(sessionReport) {
+                const rect = $('pb-yt-iframe')?.getBoundingClientRect();
+                if (!rect || rect.width < 200 || rect.height < 200 ||
+                    rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) {
+                    sessionStatus('Player not fully visible. Enlarge the window and retry.');
+                    return;
+                }
+            }
             activeTrack=track;
             ytPlayer.loadVideoById(videoId,track.start||0);
             track.start=0;
@@ -581,7 +598,8 @@ const Player = (() => {
         station?.cancel();
         station = null;
     }
-    function init(tracks, radio = null) {
+    function init(tracks, radio = null, report = null) {
+        sessionReport = report;
         stopRadio();
         station = radio;
         finishListen(true);
@@ -717,7 +735,11 @@ const Player = (() => {
     /* ─────────────────────────────────────────────
        PUBLIC
     ───────────────────────────────────────────── */
-    return { init, close, stopRadio };
+    return { init, close, stopRadio, pauseSession() {
+        if (!sessionReport) return;
+        if (!activeTrack || currentIndex < 0) close();
+        else ytPlayer?.pauseVideo?.();
+    } };
 
 })();
 

@@ -276,6 +276,7 @@ function view(name, ...kids) {
       ["Liked Songs", liked],
       ["History", recent],
       ["Music Identity", musicIdentity],
+      ["Sessions", () => location.assign("/sessions.html")],
       ["Music Match", () => location.assign("/match.html")],
       ["Discover", () => discover()],
       ["Privacy & storage", privacy],
@@ -2038,6 +2039,11 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !root.hidden) home();
 });
 
+if (location.hash === "#session-player")
+  ready.then(async () => {
+    const { mountPlayer } = await import("./session-player.js");
+    mountPlayer(Player, track);
+  });
 if (location.hash === "#identity") ready.then(musicIdentity);
 if (location.hash === "#library") ready.then(library);
 if (location.hash === "#play-share")

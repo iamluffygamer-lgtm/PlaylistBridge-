@@ -765,6 +765,20 @@ function studio(ps) {
             draw();
           }),
           button("Save mix", () => save(tracks)),
+          button("Use in Sessions", () => {
+            sessionStorage.setItem(
+              "pbSessionSeed",
+              JSON.stringify(
+                tracks.map(({ title, artist, recordingVersion, isrc }) => ({
+                  title,
+                  artist,
+                  recordingVersion,
+                  isrc,
+                })),
+              ),
+            );
+            location.assign("/sessions.html");
+          }),
           button("Export mix", () =>
             saveFile(
               pack([playlist(tracks)], [], [], {}, true),

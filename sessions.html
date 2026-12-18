@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sessions · PlaylistBridge</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/library.css" />
+    <script type="module" src="/sessions.js"></script>
+  </head>
+  <body>
+    <main id="library">
+      <div class="shelf">
+        <nav class="line">
+          <a href="/">PlaylistBridge</a><a href="/#library">My Library</a
+          ><a href="/match.html">Music Match</a>
+        </nav>
+        <h1>Sessions</h1>
+        <p>
+          Temporary invite-only music rooms · Emulator preview. Nicknames are
+          unverified. Anyone with a link can request a seat. Members may copy
+          shared nicknames, tracks and results. Only explicitly submitted music
+          leaves your library.
+        </p>
+        <p id="notice" role="status"></p>
+        <section class="match" id="lobby"></section>
+        <section class="match" id="room"></section>
+      </div>
+    </main>
+  </body>
+</html>

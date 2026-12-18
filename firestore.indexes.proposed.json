@@ -74,6 +74,9 @@
     }
   ],
   "fieldOverrides": [
+    { "collectionGroup": "temporarySessions", "fieldPath": "room", "indexes": [] },
+    { "collectionGroup": "temporarySessions", "fieldPath": "expiresAt", "ttl": true, "indexes": [{"order":"ASCENDING","queryScope":"COLLECTION"}] },
+    { "collectionGroup": "sessionBudgets", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
     {
       "collectionGroup": "graphSnapshots",
       "fieldPath": "index",

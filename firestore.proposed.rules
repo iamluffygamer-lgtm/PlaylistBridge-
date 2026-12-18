@@ -11,6 +11,8 @@ service cloud.firestore {
    allow list: if published() && request.query.limit != null && request.query.limit <= 25;
    allow write: if false;
   }
+  match /temporarySessions/{document=**} { allow read, write: if false; }
+  match /sessionBudgets/{document=**} { allow read, write: if false; }
   // Default deny covers canonical songs, votes, aggregates, tokens and rate buckets.
   match /{document=**} { allow read, write: if false; }
   match /stats/global { allow get: if true; }
