@@ -95,8 +95,18 @@ export const get = (name, id) =>
 export const all = (name) =>
   result(db.transaction(name).objectStore(name).getAll());
 export function write(ops, guards = []) {
+  // Erasing history also revokes snapshots and stale writers in the same transaction.
+  if (
+    ops.some(
+      ([n, v]) =>
+        n === "listeningHistory" && (v === null || typeof v === "string"),
+    )
+  )
+    ops = [...ops, ["settings", { id: "match-v1", rev: uid(), entries: [] }]];
   return new Promise((ok, no) => {
     const names = [...new Set([...ops, ...guards].map((x) => x[0]))];
+    let pruning = ops.some(([n, v]) => n === "listeningHistory" && v?.before);
+    if (pruning && !names.includes("settings")) names.push("settings");
     const tx = db.transaction(names, "readwrite");
     let failure;
     tx.onabort = () => no(failure || tx.error || Error("Write cancelled"));
@@ -133,6 +143,14 @@ export function write(ops, guards = []) {
           ) => {
             let c = e.target.result;
             if (c) {
+              if (pruning && n === "listeningHistory") {
+                pruning = false;
+                tx.objectStore("settings").put({
+                  id: "match-v1",
+                  rev: uid(),
+                  entries: [],
+                });
+              }
               s.delete(c.primaryKey);
               c.continue();
             }

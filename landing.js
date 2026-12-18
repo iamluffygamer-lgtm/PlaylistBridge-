@@ -244,6 +244,7 @@ try {
       btn("Import selected", () => transfer(choices)),
     );
   controls.append(
+    btn("Music Match", () => location.assign("/match.html")),
     btn("Import entire collection", () => transfer(null)),
     btn("Duplicate locally", () => transfer(null)),
     btn("Export collection", () => transfer(null, "export")),

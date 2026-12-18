@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Music Match · PlaylistBridge</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/library.css" />
+    <script type="module" src="/match-view.js"></script>
+  </head>
+  <body>
+    <main id="library">
+      <div class="shelf">
+        <nav class="line">
+          <a href="/">PlaylistBridge</a><a href="/#library">My Library</a
+          ><a href="/#identity">Start Music Identity</a>
+        </nav>
+        <h1>Music Match</h1>
+        <p>
+          Compare music and build playlists together without an account. Add up
+          to five profiles. Anyone can make or copy one. These preferences are
+          self-reported and may reveal personal information.
+        </p>
+        <p id="notice" role="status"></p>
+        <section class="match" id="people"></section>
+        <section class="match" id="mine"></section>
+        <section class="match" id="results"></section>
+        <section class="match" id="saved"></section>
+      </div>
+    </main>
+  </body>
+</html>

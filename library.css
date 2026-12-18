@@ -316,3 +316,15 @@ button.heart {
 .identity-art > :last-child { flex: 1 1 190px; }
 .identity-art canvas { width: min(100%, 240px); margin: auto; }
 .identity-card { width: min(100%, 470px); height: auto; margin: auto; }
+
+.shelf .match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.match :is(input,select,button,canvas) { max-width: 100%; }
+.match canvas { width: min(340px, 100%); height: auto; }
+.match .line canvas { width: min(130px, 40%); }
+.match pre { white-space: pre-wrap; font-size: 14px; }
+.match table { text-align: center; width: 100%; font-size: 14px; }
+#notice { position: sticky; top: 0; background: var(--bg-base); z-index: 1; }

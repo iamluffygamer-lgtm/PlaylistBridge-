@@ -276,6 +276,7 @@ function view(name, ...kids) {
       ["Liked Songs", liked],
       ["History", recent],
       ["Music Identity", musicIdentity],
+      ["Music Match", () => location.assign("/match.html")],
       ["Discover", () => discover()],
       ["Privacy & storage", privacy],
     ].map(([s, f]) => btn(s, f, name === s ? "primary" : "")),
@@ -2037,6 +2038,8 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !root.hidden) home();
 });
 
+if (location.hash === "#identity") ready.then(musicIdentity);
+if (location.hash === "#library") ready.then(library);
 if (location.hash === "#play-share")
   ready
     .then(
