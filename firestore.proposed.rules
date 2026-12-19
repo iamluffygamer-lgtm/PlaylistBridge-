@@ -8,7 +8,7 @@ service cloud.firestore {
     return resource.data.visibility == 'public' && resource.data.state == 'active';
    }
    allow get: if published();
-   allow list: if published() && request.query.limit != null && request.query.limit <= 25;
+   allow list: if false;
    allow write: if false;
   }
   match /temporarySessions/{document=**} { allow read, write: if false; }
@@ -18,7 +18,7 @@ service cloud.firestore {
   match /stats/global { allow get: if true; }
   match /playlists/{id} {
    allow get: if true;
-   allow list: if request.query.limit != null && request.query.limit <= 50;
+   allow list: if false;
    // Legacy links remain readable. Route all new mutations through validated functions.
    allow write: if false;
   }

@@ -1,6 +1,18 @@
-import { api, el, link, button, engage, shareLinks } from "./sharing-client.js";
+import {
+  dimensions,
+  reasons,
+  tags,
+  eligible,
+  ranked,
+  radioCandidates,
+} from "./community.js";
+import { feedback, actions, preferences, byline } from "./community-local.js";
+import { allowed } from "./discovery.js";
+import { search, unique } from "./music.js";
+import { urlFor } from "./sharing-client.js";
+import { api, el, link, button, shareLinks } from "./sharing-client.js";
 import { remoteParts } from "./sharing.js";
-import { openDB, all, write, uid } from "./storage.js";
+import { all, write, uid } from "./storage.js";
 import { folderRecord, reconcile } from "./folders.js";
 import { pack, parse, plan, saveFile } from "./portable.js";
 import { track, norm } from "./music.js";
@@ -13,7 +25,6 @@ const status = el("p"),
   choices = new Set();
 let meta,
   cursor = "",
-  db,
   request;
 const btn = (name, fn) => button(name, fn, status);
 const tile = (p) => {
@@ -32,6 +43,60 @@ function play(songs, shuffle = false) {
   sessionStorage.setItem("pbSharedQueue", JSON.stringify(queue));
   location.assign("/#play-share");
 }
+function radio(songs) {
+  const level = el("select", new Option("Close"), new Option("Explore"));
+  const language = el(
+    "select",
+    new Option("Any language", ""),
+    ...dimensions.language.map((v, i) => new Option(v, ["en", "hi", "mr"][i])),
+  );
+  const output = el("div");
+  let offset = 0;
+  return el(
+    "details",
+    el("summary", "Playlist radio"),
+    el(
+      "p",
+      "Search Apple using public track and tag text. Explore favours other artists. Strict language filters require verified metadata, often unavailable.",
+    ),
+    el("label", "Discovery ", level),
+    el("label", "Language ", language),
+    btn("Generate or refine", async () => {
+      output.replaceChildren();
+      await api(route + "?revision=" + meta.revision);
+      const prefs = await preferences();
+      const seed = songs[offset++ % songs.length];
+      const terms = [
+        seed,
+        level.value === "Explore" ? tags(meta)[0] : seed.split(" - ")[0],
+      ];
+      const pool = [];
+      for (const term of new Set(terms.filter(Boolean)))
+        pool.push(
+          ...(await search(term, AbortSignal.timeout(16000), false, false)),
+        );
+      const mix = radioCandidates(
+        unique(pool).filter((t) => allowed(t, prefs)),
+        songs,
+        level.value,
+        language.value,
+      );
+      if (!mix.length) {
+        output.append("No eligible recordings. Try another seed or language.");
+        return;
+      }
+      const labels = mix.map((t) => t.artist + " - " + t.title);
+      output.append(
+        el("p", "Based on " + seed),
+        ...labels.map((x) => el("p", x)),
+        btn("Play mix", () => play(labels)),
+        btn("Save mix", () => transfer(null, "mix", mix)),
+        btn("Export mix", () => transfer(null, "export", mix)),
+      );
+    }),
+    output,
+  );
+}
 async function open(p, out) {
   const data = await api(
     route + "/playlist/" + p.id + "?revision=" + meta.revision,
@@ -43,6 +108,7 @@ async function open(p, out) {
     return;
   }
   out.append(
+    eligible(meta) && radio(songs),
     btn("Play", () => play(songs)),
     btn("Shuffle", () => play(songs, true)),
     el(
@@ -63,21 +129,24 @@ async function open(p, out) {
     );
   }
 }
-async function transfer(selection, mode) {
+async function transfer(selection, mode, mix) {
   if (selection && !selection.size)
     throw Error("Choose at least one playlist.");
   request?.abort();
   const current = (request = new AbortController());
-  const parts = await remoteParts(
-    meta,
-    current.signal,
-    selection,
-    (i) =>
-      (status.textContent =
-        "Loading playlist " + i + " of " + meta.playlistCount),
-  );
+  const parts = mix
+    ? [{ name: ("Radio · " + meta.name).slice(0, 200), cover: "Auto" }]
+    : await remoteParts(
+        meta,
+        current.signal,
+        selection,
+        (i) =>
+          (status.textContent =
+            "Loading playlist " + i + " of " + meta.playlistCount),
+      );
+  if (mode === "play") return play(parts.flatMap((p) => p.songs));
   const single =
-    meta.kind === "playlist" || (selection && selection.size === 1);
+    !!mix || meta.kind === "playlist" || (selection && selection.size === 1);
   const f = {
     ...folderRecord(meta.name),
     description: meta.publicDescription,
@@ -90,7 +159,8 @@ async function transfer(selection, mode) {
     created: meta.createdAt,
     time: meta.updatedAt,
     cover: p.cover,
-    tracks: p.songs.map((title) => track({ title, provenance: "shared" })),
+    tracks:
+      mix || p.songs.map((title) => track({ title, provenance: "shared" })),
   }));
   f.playlistIds = lists.map((p) => p.id);
   const text = pack(lists, [], [], {}, single, single ? [] : [f], !single);
@@ -101,8 +171,7 @@ async function transfer(selection, mode) {
     );
     return;
   }
-  db ??= openDB(() => {});
-  await db;
+  await preferences();
   const data = await parse(new Blob([text]));
   const existing = await all("playlists"),
     folders = await all("folders");
@@ -117,6 +186,11 @@ async function transfer(selection, mode) {
       new Option("Overwrite"),
     );
   select.setAttribute("aria-label", "Name conflicts");
+  const destination = el(
+    "select",
+    new Option("Library root", ""),
+    ...folders.map((f) => new Option(f.name, f.id)),
+  );
   const result = el("p");
   dialog.append(
     el("h2", "Import to My Library"),
@@ -132,6 +206,7 @@ async function transfer(selection, mode) {
     ),
     el("p", lists.map((p) => p.title).join(" · ")),
     el("label", "Name conflicts ", select),
+    single && el("label", "Save to folder ", destination),
     result,
     button(
       "Save locally",
@@ -151,6 +226,10 @@ async function transfer(selection, mode) {
           await all("trash"),
         );
         if (!ops.length) throw Error("All selections skipped.");
+        await api(route + "?revision=" + meta.revision);
+        if (single && destination.value)
+          for (const [kind, item] of ops)
+            if (kind === "playlists") item.folderId = destination.value;
         const guards = ops.map(([n, v]) => [
           n,
           v.id,
@@ -161,7 +240,6 @@ async function transfer(selection, mode) {
         await write(ops, guards);
         dialog.close();
         status.textContent = "Saved to My Library on this device.";
-        engage(id, "imports");
       },
       result,
     ),
@@ -208,13 +286,21 @@ const more = btn("More playlists", page);
 root.setAttribute("aria-busy", "true");
 try {
   meta = await api(route);
+  const reason = el(
+    "select",
+    ...Object.entries(reasons).map(([k, v]) => new Option(v, k)),
+  );
   root.replaceChildren(
     tile(meta),
+    byline(meta),
+    el("p", "Explicit content information unavailable."),
     el(
       "p",
       meta.visibility === "unlisted"
         ? "Unlisted · Anyone with the link can open this collection."
-        : "Public · Discoverable in Community",
+        : eligible(meta)
+          ? "Public · Discoverable in Community"
+          : "Public link",
     ),
     el(
       "p",
@@ -245,6 +331,7 @@ try {
     );
   controls.append(
     btn("Music Match", () => location.assign("/match.html")),
+    btn("Play collection", () => transfer(null, "play")),
     btn("Import entire collection", () => transfer(null)),
     btn("Duplicate locally", () => transfer(null)),
     btn("Export collection", () => transfer(null, "export")),
@@ -256,18 +343,56 @@ try {
     grid,
     more,
     shareLinks(meta),
+    el("label", "Report reason ", reason),
     btn("Report abuse", async () => {
       if (confirm("Report this link for abuse?")) {
         await api(route + "/report", {
           method: "POST",
-          body: { reason: "abuse" },
+          body: { reason: reason.value },
         });
         status.textContent = "Report received.";
       }
     }),
   );
   await page();
-  engage(id, "opens");
+  if (eligible(meta)) {
+    const local = el("div"),
+      related = el("div");
+    const render = (s) =>
+      local.replaceChildren(actions(meta, s, status, render));
+    feedback("Explored", id)
+      .then(render)
+      .catch(() => local.append("Local feedback unavailable."));
+    controls.append(
+      local,
+      link("Explore Community", "/community.html"),
+      btn("Related playlists", async () => {
+        related.replaceChildren();
+        const fresh = await api(route + "?revision=" + meta.revision);
+        if (!eligible(fresh)) throw Error("No longer listed");
+        const { rows } = await api("community/explore");
+        const state = await feedback().catch(() => ({ Dismiss: [] }));
+        const results = ranked(
+          rows.filter((m) => !state.Dismiss.includes(m.id)),
+          "Related",
+          Date.now(),
+          tags(fresh),
+          fresh,
+        ).slice(0, 4);
+        if (!results.length)
+          related.append("No matching publisher tags in recent shares.");
+        for (const { m, overlap } of results)
+          related.append(
+            el(
+              "p",
+              link(m.name, urlFor(m)),
+              " · Shared tags " + overlap.join(", "),
+            ),
+          );
+      }),
+      related,
+    );
+  }
 } catch (e) {
   root.replaceChildren(
     el("p", e.message),

@@ -1,3 +1,4 @@
+import { dimensions } from "../../community.js";
 // Pure validation shared by the server handlers and contract tests.
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { categories } from "../../classification.js";
@@ -28,6 +29,7 @@ export function publication(input) {
     "cover",
     "category",
     "durationMinutes",
+    "details",
   ].filter((k) => Object.hasOwn(input, k));
   shape(input, ["kind", "visibility", "name", "playlists", ...optional]);
   const { publicDescription = "", cover = "Auto", category = "" } = input;
@@ -56,7 +58,27 @@ export function publication(input) {
     Array.isArray(playlists) &&
       (kind === "playlist" ? playlists.length === 1 : playlists.length <= 50),
   );
+  const details = input.details;
+  if (Object.hasOwn(input, "details")) {
+    shape(details, ["version", "creator", ...Object.keys(dimensions)]);
+    check(
+      details.version === 1 &&
+        (details.creator === "" ||
+          (label(details.creator, 48) === details.creator &&
+            !/[<>\u202a-\u202e\u2066-\u2069]/u.test(details.creator))),
+    );
+    for (const [key, values] of Object.entries(dimensions)) {
+      const a = details[key];
+      check(
+        Array.isArray(a) &&
+          a.length <= 4 &&
+          new Set(a).size === a.length &&
+          a.every((v) => values.includes(v)),
+      );
+    }
+  }
   const out = {
+    ...(details ? { details } : {}),
     kind,
     visibility,
     name: label(input.name, 200),

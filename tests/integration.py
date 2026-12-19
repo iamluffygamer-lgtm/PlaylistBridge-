@@ -41,8 +41,8 @@ with sync_playwright() as pw:
  assert p.locator('.track-card').count()==2
  p.evaluate("document.querySelector('#publishBtn').click();document.querySelector('#shareBtn').click()")
  assert p.evaluate('writes')==0
- p.evaluate("window.confirm=()=>true;document.querySelector('#publishBtn').click()");assert p.evaluate('writes')==1
- print('PASS public link hydration, consent cancellation and one explicit publish using Firestore doubles')
+ p.evaluate("window.confirm=()=>true;document.querySelector('#publishBtn').click()");assert p.evaluate('writes')==0
+ print('PASS public link hydration, consent cancellation and no direct legacy publishing')
  print(p.evaluate("""async()=>{
  const {plan}=await import('/portable.js'),{write,all}=await import('/storage.js')
  const item={id:'one',title:'X',tracks:[]},d={lists:[{...item,id:'two'}],history:[],likes:[]}

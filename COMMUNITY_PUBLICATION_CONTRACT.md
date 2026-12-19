@@ -1,0 +1,7 @@
+# Publishing contract
+
+Private stays local. Choose unlisted for link access or public to list in Community. The preview shows the selected playlist contents and permits review of title-based classifier suggestions. Only chosen tags are sent. A tag describes the collection and cannot establish a track's language, mood or genre.
+
+The existing snapshot accepts optional details version 1. It requires an integer version of 1, creator string (empty or trimmed up to 48 UTF-16 units), and mood, activity, genre and language arrays. Each accepts zero to four distinct values from community.js. Languages are English, Hindi and Marathi. Unknown fields, unsupported values, control characters in labels and creator markup are rejected. The original single category remains supported. Creator labels are self-selected for this snapshot, with no registry, verification or automatic expiry.
+
+Keep the existing title limit of 200, description limit of 1000, palette, optional duration, 50 playlists, 500 entries per playlist and configured total cap. Only user-supplied text is published. The server rejects unexpected ownership or profile fields and malformed requests. My Shares verifies the local capability, uses If-Match for edits and keeps the same URL. Editing metadata reads the remote snapshot. Updating from local explicitly replaces its contents. Old public snapshots without listed default to unlisted in the editor and require a public choice to enter Explore.

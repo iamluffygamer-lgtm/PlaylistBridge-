@@ -32,7 +32,7 @@ export async function page(event, id) {
     data?.publicDescription ||
       (data ? data.trackCount + " tracks on PlaylistBridge" : message),
   );
-  const index = data?.visibility === "public";
+  const index = false;
   const metadata = data
     ? '<link rel="canonical" href="' +
       url +

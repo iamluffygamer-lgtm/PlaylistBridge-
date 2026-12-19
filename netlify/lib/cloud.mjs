@@ -45,6 +45,7 @@ function snapshot(body, config) {
     playlists,
     info: {
       ...info,
+      listed: info.visibility === "public",
       schema: 1,
       group: info.kind === "playlist" ? "playlists" : "collections",
       state: "active",
@@ -102,17 +103,19 @@ async function throttle(db, config, ip, action, limit, batch = false) {
   };
   return action === "session" ? admission(key, take) : take();
 }
+import { reasons } from "../../community.js";
 async function discover(db, group, q) {
-  requireThat(["collections", "playlists"].includes(group));
-  const rank = q.sort === "popular" ? "opens" : "createdAt";
+  requireThat(["collections", "playlists", "explore"].includes(group));
+  const rank = q.sort === "updated" ? "updatedAt" : "createdAt";
   let query = db
     .collection("sharedCollections")
     .where("state", "==", "active")
     .where("visibility", "==", "public")
-    .where("group", "==", group)
-    .orderBy(rank, "desc")
-    .orderBy(FieldPath.documentId(), "desc");
+    .where("listed", "==", true);
+  if (group !== "explore") query = query.where("group", "==", group);
+  query = query.orderBy(rank, "desc").orderBy(FieldPath.documentId(), "desc");
   if (q.cursor) {
+    requireThat(q.cursor.split(".").length === 2);
     const [time, id] = q.cursor.split(".");
     requireThat(/^\d{1,16}$/.test(time) && isId(id));
     query = query.startAfter(Number(time), id);
@@ -383,7 +386,10 @@ async function execute(event) {
         active(current);
         requireThat(Object.keys(body).length === 1);
         if (action === "report") {
-          requireThat(["spam", "rights", "abuse"].includes(body.reason));
+          requireThat(
+            typeof body.reason === "string" &&
+              Object.hasOwn(reasons, body.reason),
+          );
           t.create(db.collection("shareReports").doc(), {
             id,
             reason: body.reason,

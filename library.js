@@ -2063,7 +2063,7 @@ for (const id of ["shareBtn", "publishBtn"]) {
   $(id)?.addEventListener(
     "click",
     (e) => {
-      if (window.firebaseDb) return;
+      if (id === "shareBtn" && window.firebaseDb) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       $("saveLocal").click();

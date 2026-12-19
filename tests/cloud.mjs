@@ -110,7 +110,7 @@ assert.equal(
 assert(
   (await call("GET", "community/collections")).rows.some((r) => r.id === id),
 );
-assert.equal((await html()).headers["X-Robots-Tag"], "index, follow");
+assert.equal((await html()).headers["X-Robots-Tag"], "noindex, nofollow");
 await call("PATCH", path, input, 409);
 await call("GET", path + "/playlist/1", {}, 404);
 const conditional = async (etag) =>

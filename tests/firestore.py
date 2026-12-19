@@ -54,9 +54,11 @@ try:
     request("sharedCollections/publicactive",403,{"opens":"1"})
     request("sharedCollections",403)
     print("PASS manager read, direct deletion, counter mutation and unrestricted listing denied")
-    if os.environ.get("PB_TEST_LOAD") or os.environ.get("PB_TEST_SESSIONS") or os.environ.get('PB_TEST_API') or os.environ.get('PB_TEST_INTEL'):
+    if os.environ.get("PB_TEST_COMMUNITY") or os.environ.get("PB_TEST_LOAD") or os.environ.get("PB_TEST_SESSIONS") or os.environ.get('PB_TEST_API') or os.environ.get('PB_TEST_INTEL'):
         import secrets
         env=dict(os.environ,PB_ENV='local',PB_ORIGIN='http://127.0.0.1:8888',PB_PROJECT=project,PB_ADMIN_JSON='',PB_CLOUD='true',PB_PUBLISH='true',PB_RATE_SECRET=secrets.token_hex(32),FIRESTORE_EMULATOR_HOST=f'127.0.0.1:{port}')
+        if os.environ.get("PB_TEST_COMMUNITY"):
+            subprocess.run(["node","tests/community-emulator.mjs"],env=env,check=True,timeout=90)
         if os.environ.get("PB_TEST_LOAD"):
             subprocess.run(["node","tests/infra-load.mjs"],env=dict(env,PB_LOAD="disposable",PB_SESSIONS="true",PB_WIRE="2"),check=True,timeout=900)
             os.sys.exit(0)

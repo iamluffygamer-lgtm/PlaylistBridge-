@@ -13,11 +13,11 @@
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "group",
+          "fieldPath": "listed",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "opens",
+          "fieldPath": "createdAt",
           "order": "DESCENDING"
         }
       ]
@@ -35,11 +35,63 @@
           "order": "ASCENDING"
         },
         {
+          "fieldPath": "listed",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "updatedAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "sharedCollections",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "state",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "visibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "listed",
+          "order": "ASCENDING"
+        },
+        {
           "fieldPath": "group",
           "order": "ASCENDING"
         },
         {
           "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "sharedCollections",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "state",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "visibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "listed",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "group",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "updatedAt",
           "order": "DESCENDING"
         }
       ]
@@ -74,15 +126,38 @@
     }
   ],
   "fieldOverrides": [
-    { "collectionGroup": "temporarySessions", "fieldPath": "room", "indexes": [] },
-    { "collectionGroup": "temporarySessions", "fieldPath": "expiresAt", "ttl": true, "indexes": [{"order":"ASCENDING","queryScope":"COLLECTION"}] },
-    { "collectionGroup": "sessionBudgets", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    {
+      "collectionGroup": "temporarySessions",
+      "fieldPath": "room",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "temporarySessions",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "sessionBudgets",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
     {
       "collectionGroup": "graphSnapshots",
       "fieldPath": "index",
       "indexes": []
     },
-    { "collectionGroup": "songNeighbors", "fieldPath": "rows", "indexes": [] },
+    {
+      "collectionGroup": "songNeighbors",
+      "fieldPath": "rows",
+      "indexes": []
+    },
     {
       "collectionGroup": "artistNeighbors",
       "fieldPath": "rows",

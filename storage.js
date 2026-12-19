@@ -102,7 +102,11 @@ export function write(ops, guards = []) {
         n === "listeningHistory" && (v === null || typeof v === "string"),
     )
   )
-    ops = [...ops, ["settings", { id: "match-v1", rev: uid(), entries: [] }]];
+    ops = [
+      ...ops,
+      ["settings", { id: "match-v1", rev: uid(), entries: [] }],
+      ["settings", { id: "community-history", rev: uid(), Explored: [] }],
+    ];
   return new Promise((ok, no) => {
     const names = [...new Set([...ops, ...guards].map((x) => x[0]))];
     let pruning = ops.some(([n, v]) => n === "listeningHistory" && v?.before);

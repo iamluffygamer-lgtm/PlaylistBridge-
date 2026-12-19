@@ -125,3 +125,6 @@
     animation: none !important;
   }
 }
+.cloud button[aria-pressed="true"] { background:#5033aa; color:white; }
+.cloud.catalog label { display:inline-block; margin:4px; }
+.cloud.catalog summary { cursor:pointer; padding:12px; }

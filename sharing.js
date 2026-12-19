@@ -7,7 +7,8 @@ import {
   shareLinks,
   el,
 } from "./sharing-client.js";
-import { categories } from "./classification.js";
+import { dimensions, tags } from "./community.js";
+import { categories, classify } from "./classification.js";
 import { colors, saveFile } from "./portable.js";
 const store = "shareKeys";
 async function keep(record) {
@@ -186,13 +187,53 @@ export function sharing({
     const visibility = select(
       "Visibility",
       record ? ["unlisted", "public"] : ["private", "unlisted", "public"],
-      old?.visibility || "private",
+      old?.visibility === "public" && !old.listed
+        ? "unlisted"
+        : old?.visibility || "private",
     );
     const category = select(
       "Public category",
       [["", "No category"], ...categories],
       old?.category || "",
     );
+    const creator = field(
+      "Creator label (optional)",
+      old?.details?.creator || "",
+      "text",
+      48,
+    );
+    const fields = {};
+    const panel = el(
+      "details",
+      el("summary", "Public tags and creator label"),
+      creator,
+      el(
+        "p",
+        "Self-selected label for this link only. Select up to four tags per group.",
+      ),
+    );
+    for (const [k, values] of Object.entries(dimensions)) {
+      fields[k] = values.map((v) => [
+        v,
+        field(v, old?.details?.[k]?.includes(v) || false, "checkbox"),
+      ]);
+      panel.append(
+        el(
+          "fieldset",
+          el("legend", k),
+          ...fields[k].map(([v, n]) => el("label", n, v, " ")),
+        ),
+      );
+    }
+    const suggestions = el("p");
+    name.addEventListener("input", () => {
+      suggestions.textContent =
+        "Title suggestions only · " +
+        (classify(name.value)
+          .labels.map((x) => x.category)
+          .join(", ") || "none");
+    });
+    name.dispatchEvent(new Event("input"));
     const duration = field(
       "Estimated minutes (optional)",
       old?.durationMinutes || "",
@@ -257,12 +298,35 @@ export function sharing({
           cover: cover.value,
           publicDescription: desc.value.trim(),
           category: category.value,
+          details: {
+            version: 1,
+            creator: creator.value.trim(),
+            ...Object.fromEntries(
+              Object.entries(fields).map(([k, a]) => {
+                const selected = a.filter(([, n]) => n.checked).map(([v]) => v);
+                if (selected.length > 4)
+                  throw Error("Choose up to four tags for " + k);
+                return [k, selected];
+              }),
+            ),
+          },
           playlists: parts,
         };
         if (!payload.name) throw Error("Enter a public title");
         if (
           !confirm(
-            "Share the displayed names, track text, artwork style and public description? Confirm that you have permission to share these entries.",
+            [
+              payload.visibility === "public"
+                ? "List publicly in Community?"
+                : "Share by unlisted link?",
+              payload.name,
+              payload.publicDescription,
+              payload.details.creator,
+              ...tags(payload),
+              "Confirm permission to share these details, the displayed playlist names, track text and artwork style.",
+            ]
+              .filter(Boolean)
+              .join("\n"),
           )
         )
           return;
@@ -312,6 +376,11 @@ export function sharing({
       row(art, name, cover),
       desc,
       row(visibility, category, duration),
+      txt(
+        "Public lists this snapshot in Community. Unlisted allows anyone with the link. Copies cannot be recalled.",
+      ),
+      suggestions,
+      panel,
       txt(
         "Private stays on this device. Anyone with an unlisted link can open it. Public shares can appear in Community and search.",
       ),
